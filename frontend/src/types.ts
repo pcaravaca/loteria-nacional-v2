@@ -97,11 +97,12 @@ export interface Sorteo {
 }
 
 export interface Apuesta {
-  id: number
-  user_id: number
-  sorteo_id: number
-  numeros: number[]
-  monto: number
+	id: number
+	user_id: number
+	sorteo_id: number
+	boleto_tapado?: boolean
+	numeros: number[]
+	monto: number
   estado: EstadoApuesta
   aciertos: number
   premio: number

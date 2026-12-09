@@ -112,6 +112,7 @@ func main() {
 
 	authed.POST("/apuestas", middleware.GeoBlock(cfg), apuestasH.Crear)
 	authed.GET("/apuestas/mias", apuestasH.Mias)
+	authed.POST("/predicciones", juegosH.PedirPrediccion)
 	authed.POST("/rifas/:id/comprar", middleware.GeoBlock(cfg), rifasH.Comprar)
 	authed.GET("/rifas/mias", rifasH.Mias)
 

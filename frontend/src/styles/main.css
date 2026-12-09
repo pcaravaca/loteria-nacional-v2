@@ -222,6 +222,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
 }
 .num-ganador { background: var(--gold-dim); color: var(--gold); border: 1px solid rgba(245, 185, 66, .35); }
 .num-acierto { background: var(--prim-dim); color: var(--prim-2); border: 1px solid rgba(16, 185, 129, .35); }
+.num-tapado { color: var(--faint); border-style: dashed; }
 
 /* ---------- landing ---------- */
 .hero {
@@ -385,6 +386,28 @@ input, select, textarea, button { font-size: 16px; } /* evita el zoom automatico
 .numpad button.activo { background: var(--prim-dim); border-color: var(--prim); color: var(--prim-2); }
 .resumen-numeros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px; background: var(--bg-2); border: 1px dashed var(--border); border-radius: 12px; min-height: 52px; }
 .resumen-numeros .vacio { color: var(--faint); font-size: 13px; }
+
+.boleto-tapado {
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 22px 18px; text-align: center;
+}
+.boleto-tapado-emblema {
+  width: 84px; height: 84px; display: grid; place-items: center; font-size: 44px;
+  border-radius: 24px; background: radial-gradient(circle at 35% 25%, #2b2418, #14110c 70%);
+  border: 1px solid rgba(255, 213, 79, .35); box-shadow: 0 0 30px rgba(255, 213, 79, .12);
+  animation: brillo 2.4s ease-in-out infinite;
+}
+.boleto-tapado h3 { margin: 0; font-size: 22px; }
+.boleto-tapado .hint { max-width: 430px; }
+.boleto-tapado-tarjeta {
+  width: min(100%, 390px); display: flex; flex-direction: column; gap: 8px;
+  padding: 14px 16px; border-radius: 14px;
+  border: 1px dashed rgba(255, 213, 79, .4); background: rgba(255, 213, 79, .04);
+}
+.boleto-tapado-fila { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); }
+.boleto-tapado-fila strong { color: var(--text); }
+.boleto-tapado-fila .mono { color: var(--gold); font-size: 17px; }
+@keyframes brillo { 0%, 100% { box-shadow: 0 0 18px rgba(255, 213, 79, .08); } 50% { box-shadow: 0 0 34px rgba(255, 213, 79, .28); } }
 
 /* ---------- misc ---------- */
 .empty { text-align: center; padding: 44px 18px; color: var(--muted); }

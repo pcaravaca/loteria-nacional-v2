@@ -42,6 +42,7 @@ onMounted(async () => {
         <thead>
           <tr>
             <th>Sorteo</th>
+            <th>Boleto</th>
             <th>Números</th>
             <th>Monto</th>
             <th>Aciertos</th>
@@ -54,13 +55,22 @@ onMounted(async () => {
           <tr v-for="a in apuestas" :key="a.id">
             <td class="fuerte">{{ a.sorteo?.titulo ?? 'Sorteo' }}</td>
             <td>
+              <span v-if="a.boleto_tapado" class="badge">Tapado</span>
+              <span v-else class="hint">Jugado</span>
+            </td>
+            <td>
               <span class="numeros">
-                <span
-                  v-for="n in a.numeros"
-                  :key="n"
-                  class="num"
-                  :class="{ 'num-acierto': esAcierto(a, n) }"
-                >{{ String(n).padStart(2, '0') }}</span>
+                <template v-if="a.boleto_tapado && a.sorteo?.estado !== 'pagado'">
+                  <span class="num num-tapado">¿?</span>
+                </template>
+                <template v-else>
+                  <span
+                    v-for="n in a.numeros"
+                    :key="n"
+                    class="num"
+                    :class="{ 'num-acierto': esAcierto(a, n) }"
+                  >{{ String(n).padStart(2, '0') }}</span>
+                </template>
               </span>
             </td>
             <td class="mono">{{ colones(a.monto) }}</td>

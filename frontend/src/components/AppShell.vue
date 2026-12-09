@@ -37,6 +37,8 @@ const nav = computed(() => {
   const items: { to: any; label: string; ico: string; query?: Record<string, unknown> }[] = [
     { to: '/dashboard', label: 'Panel', ico: '▤' },
     { to: '/loterias', label: 'Loterías', ico: '▦' },
+    { to: '/el-genio', label: 'El Genio', ico: '🔮' },
+    { to: '/gallo-tapado', label: 'Gallo Tapado', ico: '🐔' },
     { to: '/quinielas', label: 'Quinelas', ico: '⚽' },
     { to: '/mis-apuestas', label: 'Mis apuestas', ico: '🎟' },
     { to: '/resultados', label: 'Resultados', ico: '🏆' },

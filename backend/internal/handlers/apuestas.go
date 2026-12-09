@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"math/rand"
 	"net/http"
 	"strconv"
 
@@ -21,19 +22,15 @@ func NewApuestasHandler(db *gorm.DB, cfg *config.Config) *ApuestasHandler {
 }
 
 type crearApuestaRequest struct {
-	SorteoID uint  `json:"sorteo_id" binding:"required"`
-	Numeros  []int `json:"numeros" binding:"required,min=1,dive,min=0"`
+	SorteoID     uint  `json:"sorteo_id" binding:"required"`
+	Numeros      []int `json:"numeros"`
+	BoletoTapado bool  `json:"boleto_tapado"`
 }
 
 func (h *ApuestasHandler) Crear(c *gin.Context) {
 	var req crearApuestaRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "datos invalidos: " + err.Error()})
-		return
-	}
-
-	if len(req.Numeros) != uniqCount(req.Numeros) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "los numeros no pueden repetirse"})
 		return
 	}
 
@@ -59,15 +56,29 @@ func (h *ApuestasHandler) Crear(c *gin.Context) {
 	for i := 0; i < sorteo.Loteria.LongitudNum; i++ {
 		max *= 10
 	}
-	for _, n := range req.Numeros {
-		if n >= max {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "cada numero debe tener a lo sumo " + strconv.Itoa(sorteo.Loteria.LongitudNum) + " digitos"})
+	if req.BoletoTapado {
+		// El boleto tapado lo elige el servidor: un número aleatorio y secreto,
+		// revelado solo cuando el sorteo ya fue calificado.
+		req.Numeros = generarNumerosTapados(max, 1)
+	} else {
+		if len(req.Numeros) == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "elige al menos un numero"})
 			return
 		}
-	}
-	if len(req.Numeros) > sorteo.Loteria.MaxNumeros {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "puedes jugar a lo sumo " + strconv.Itoa(sorteo.Loteria.MaxNumeros) + " numeros"})
-		return
+		if len(req.Numeros) != uniqCount(req.Numeros) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "los numeros no pueden repetirse"})
+			return
+		}
+		for _, n := range req.Numeros {
+			if n < 0 || n >= max {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "cada numero debe tener a lo sumo " + strconv.Itoa(sorteo.Loteria.LongitudNum) + " digitos"})
+				return
+			}
+		}
+		if len(req.Numeros) > sorteo.Loteria.MaxNumeros {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "puedes jugar a lo sumo " + strconv.Itoa(sorteo.Loteria.MaxNumeros) + " numeros"})
+			return
+		}
 	}
 
 	monto := sorteo.Loteria.CostoNumero * int64(len(req.Numeros))
@@ -95,11 +106,12 @@ func (h *ApuestasHandler) Crear(c *gin.Context) {
 
 	err := h.db.Transaction(func(tx *gorm.DB) error {
 		apuesta := models.Apuesta{
-			UserID:   userID,
-			SorteoID: sorteo.ID,
-			Numeros:  req.Numeros,
-			Monto:    monto,
-			Estado:   models.ApuestaPendiente,
+			UserID:        userID,
+			SorteoID:      sorteo.ID,
+			BoletoTapado:  req.BoletoTapado,
+			Numeros:       req.Numeros,
+			Monto:         monto,
+			Estado:        models.ApuestaPendiente,
 		}
 		if err := tx.Create(&apuesta).Error; err != nil {
 			return err
@@ -139,7 +151,35 @@ func (h *ApuestasHandler) Mias(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudieron cargar las apuestas"})
 		return
 	}
+	// Un boleto tapado solo revela sus números cuando el sorteo ya fue
+	// calificado; mientras tanto la API nunca los entrega, aunque el cliente
+	// pregunte por la jugada.
+	for i := range apuestas {
+		if apuestas[i].BoletoTapado && apuestas[i].Sorteo.Estado != models.SorteoPagado {
+			apuestas[i].Numeros = []int{}
+		}
+	}
 	c.JSON(http.StatusOK, apuestas)
+}
+
+func generarNumerosTapados(max, cantidad int) []int {
+	if cantidad < 1 {
+		cantidad = 1
+	}
+	if cantidad > max {
+		cantidad = max
+	}
+	nums := make([]int, 0, cantidad)
+	seen := make(map[int]bool, cantidad)
+	for len(nums) < cantidad {
+		n := rand.Intn(max)
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		nums = append(nums, n)
+	}
+	return nums
 }
 
 func uniqCount(nums []int) int {

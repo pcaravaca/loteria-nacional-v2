@@ -198,9 +198,10 @@ type Sorteo struct {
 type Apuesta struct {
 	ID         uint      `gorm:"primaryKey" json:"id"`
 	UserID     uint      `gorm:"not null;index" json:"user_id"`
-	SorteoID   uint      `gorm:"not null;index" json:"sorteo_id"`
-	Numeros    []int     `gorm:"-" json:"numeros"`
-	NumerosRaw string    `gorm:"column:numeros_raw" json:"-"`
+	SorteoID     uint      `gorm:"not null;index" json:"sorteo_id"`
+	BoletoTapado bool      `gorm:"not null;default:false" json:"boleto_tapado"`
+	Numeros      []int     `gorm:"-" json:"numeros"`
+	NumerosRaw   string    `gorm:"column:numeros_raw" json:"-"`
 	Monto      int64     `gorm:"not null" json:"monto"`
 	Estado     string    `gorm:"not null;default:pendiente" json:"estado"`
 	Aciertos   int       `gorm:"not null;default:0" json:"aciertos"`

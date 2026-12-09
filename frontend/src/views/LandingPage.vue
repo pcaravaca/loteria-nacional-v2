@@ -144,6 +144,39 @@ const casinoJuegos = [
           </div>
         </div>
       </div>
+
+      <div class="page-head" style="margin-top: 40px">
+        <div class="eyebrow">Juegos especiales</div>
+        <h1 style="font-size: 30px">Dos experiencias con historia</h1>
+        <p>Una lectura sagrada del próximo sorteo y un boleto que el gallo guarda en secreto.</p>
+      </div>
+      <div class="grid grid-3">
+        <router-link to="/el-genio" class="card card-hover especial-card especial-genio">
+          <span class="especial-icono">🔮</span>
+          <h3 style="font-size: 20px; margin: 10px 0 6px">El Genio</h3>
+          <p class="texto-muted" style="font-size: 14px; margin: 0">
+            Pídele una predicción basada en el historial y los patrones de los sorteos
+            ya calificados. Una lectura mística para tu próxima jugada.
+          </p>
+          <span class="btn btn-primary btn-sm" style="margin-top: 16px">Pedir predicción</span>
+        </router-link>
+        <router-link to="/gallo-tapado" class="card card-hover especial-card especial-gallo">
+          <span class="especial-icono">🐔</span>
+          <h3 style="font-size: 20px; margin: 10px 0 6px">Gallo Tapado</h3>
+          <p class="texto-muted" style="font-size: 14px; margin: 0">
+            Compra un boleto aleatorio en secreto. El gallo tapa tu número hasta que
+            el sorteo se califique; luego lo revela en Mis apuestas.
+          </p>
+          <span class="btn btn-primary btn-sm" style="margin-top: 16px">Comprar boleto</span>
+        </router-link>
+        <div class="card especial-card especial-misterio">
+          <span class="especial-icono">✨</span>
+          <h3 style="font-size: 20px; margin: 10px 0 6px">Solo para iniciados</h3>
+          <p class="texto-muted" style="font-size: 14px; margin: 0">
+            Los resultados se acreditan al cerrar cada sorteo. Juega con responsabilidad.
+          </p>
+        </div>
+      </div>
     </section>
 
     <section class="wrap" style="padding-top: 20px; padding-bottom: 24px">
