@@ -96,7 +96,7 @@ async function confirmar() {
 
     <template #acciones>
       <button class="btn btn-ghost" @click="emit('cerrar')">Cancelar</button>
-      <button class="btn btn-primary" :disabled="!puedeJugar || cargando" @click="confirmar">
+      <button class="btn btn-primary" :disabled="!podeJugar || cargando" @click="confirmar">
         {{ cargando ? 'Registrando…' : `Jugar ${colones(monto)}` }}
       </button>
     </template>

@@ -61,6 +61,7 @@ onMounted(cargarSorteos)
       <p class="genio-sub">
         Le pides a la voz ilimitada una lectura del próximo sorteo. El genio compara el
         pulso de los sorteos ya calificados y devuelve una jugada con sabor a destino.
+        <span class="genio-frase">«Que la estadística sea tu brújula y el más allá, tu intención.»</span>
       </p>
 
       <div class="genio-consulta">
@@ -80,7 +81,16 @@ onMounted(cargarSorteos)
       <p v-if="error" class="error genio-error">{{ error }}</p>
     </section>
 
-    <section v-if="prediccion" class="genio-resultado">
+    <section v-if="cargando && !prediccion" class="genio-escuchando" aria-live="polite">
+      <div class="genio-circulo" aria-hidden="true">
+        <span></span>
+        <span></span>
+      </div>
+      <p>El genio escucha…</p>
+      <p class="hint">Reconciliando el historial de los sorteos calificados con la intención de tu consulta.</p>
+    </section>
+
+    <section v-else-if="prediccion" class="genio-resultado" aria-live="polite">
       <div class="genio-resultado-head">
         <div>
           <p class="eyebrow">Lectura del genio</p>
@@ -105,6 +115,15 @@ onMounted(cargarSorteos)
           <span class="genio-patron-etiqueta">{{ p.etiqueta }}</span>
           <span class="genio-patron-valor">{{ p.valor }}</span>
         </div>
+      </div>
+
+      <div class="genio-atribucion">
+        <span class="genio-sello-mini" aria-hidden="true">✦</span>
+        <p>
+          <strong>Del más allá:</strong> la intención que le diste al consultar.<br>
+          <strong>De la estadística:</strong> los sorteos calificados y sus patrones.<br>
+          El genio no ve el futuro; lee el pasado y lo interpreta con intención.
+        </p>
       </div>
 
       <p class="genio-aviso">{{ prediccion.mensaje }}</p>
@@ -201,6 +220,22 @@ onMounted(cargarSorteos)
   justify-content: center;
 }
 .genio-consulta .campo { flex: 1 1 280px; max-width: 420px; }
+.genio-consulta select {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: #171326;
+  color: #f8f5ff;
+  font: inherit;
+  outline: none;
+  color-scheme: dark;
+  appearance: auto;
+}
+.genio-consulta select:focus {
+  border-color: rgba(255, 213, 79, .7);
+  box-shadow: 0 0 0 3px rgba(255, 213, 79, .12);
+}
 .genio-btn { min-width: 220px; }
 .genio-error { margin: 16px 0 0; }
 
@@ -295,6 +330,78 @@ onMounted(cargarSorteos)
   line-height: 1.55;
 }
 
+.genio-frase {
+  display: block;
+  margin-top: 12px;
+  color: #ffd75e;
+  font-size: 14px;
+  font-style: italic;
+}
+
+.genio-escuchando {
+  max-width: 520px;
+  margin: 80px auto;
+  text-align: center;
+  padding: 34px 24px;
+  border-radius: 24px;
+  border: 1px dashed rgba(168, 85, 247, .4);
+  background: rgba(168, 85, 247, .05);
+}
+
+.genio-circulo {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  margin: 0 auto 24px;
+}
+
+.genio-circulo span {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 213, 79, .55);
+  animation: genio-rotar 2.4s linear infinite;
+}
+
+.genio-circulo span:nth-child(2) {
+  inset: 16px;
+  border-color: rgba(168, 85, 247, .7);
+  border-style: dashed;
+  animation-direction: reverse;
+  animation-duration: 3.4s;
+}
+
+@keyframes genio-rotar { to { transform: rotate(360deg); } }
+
+.genio-atribucion {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin: 22px 0 0;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 213, 79, .22);
+  background: linear-gradient(180deg, rgba(255, 213, 79, .08), rgba(255, 213, 79, .02));
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.genio-atribucion strong { color: #ffd75e; }
+
+.genio-sello-mini {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 213, 79, .55);
+  color: #ffd75e;
+  font-size: 16px;
+  box-shadow: 0 0 18px rgba(255, 213, 79, .25);
+}
+
 .genio-espera {
   max-width: 620px;
   margin: 80px auto;
@@ -313,6 +420,18 @@ onMounted(cargarSorteos)
   font-size: 12px;
   color: var(--faint);
   line-height: 1.6;
+}
+@media (max-width: 480px) {
+  .genio-atribucion { flex-direction: column; }
+  .genio-sello-mini { margin-top: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .genio-astro span,
+  .genio-luna,
+  .genio-numero,
+  .genio-numero::after,
+  .genio-circulo span,
+  .genio-reloj { animation: none !important; }
 }
 @media (max-width: 640px) {
   .genio-page { padding: 18px 12px 40px; }

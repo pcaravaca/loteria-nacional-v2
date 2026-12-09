@@ -18,8 +18,12 @@ const acierto = (n: number): boolean => {
   return props.apuesta.sorteo?.numeros_ganadores.includes(n) ?? false
 }
 
+const premio = computed(() => {
+  if (!revelado.value) return '—'
+  return props.apuesta.premio > 0 ? colones(props.apuesta.premio) : '—'
+})
+
 const numero = (n: number): string => String(n).padStart(2, '0')
-const premio = computed(() => (props.apuesta.premio > 0 ? colones(props.apuesta.premio) : 'Sin premio'))
 </script>
 
 <template>
