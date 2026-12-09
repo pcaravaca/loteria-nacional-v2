@@ -48,7 +48,30 @@ type limitesRequest struct {
 }
 
 func (h *LimitesHandler) Actualizar(c *gin.Context) {
+	// El jugador no puede cambiar sus propios limites: solo admin o agente.
+	if !rolOperador(c) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "solo un admin o el agente asignado puede cambiar los limites"})
+		return
+	}
 	userID := c.GetUint("userID")
+	h.actualizar(c, userID)
+}
+
+// ActualizarPorID permite al admin ajustar el limite de cualquier jugador.
+func (h *LimitesHandler) ActualizarPorID(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id invalido"})
+		return
+	}
+	if !rolOperador(c) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "solo un admin o un agente puede cambiar los limites"})
+		return
+	}
+	h.actualizar(c, uint(id))
+}
+
+func (h *LimitesHandler) actualizar(c *gin.Context, userID uint) {
 	var req limitesRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "datos invalidos"})

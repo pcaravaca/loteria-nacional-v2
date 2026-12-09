@@ -16,6 +16,7 @@ const routes = [
   { path: '/casino', name: 'casino', component: () => import('@/views/CasinoView.vue') },
   { path: '/transparencia', name: 'transparencia', component: () => import('@/views/TransparenciaView.vue'), meta: { publica: true } },
   { path: '/rifas', name: 'rifas', component: () => import('@/views/RifasView.vue') },
+  { path: '/cajero', name: 'cajero', component: () => import('@/views/CajeroView.vue') },
   { path: '/perfil', name: 'perfil', component: () => import('@/views/PerfilView.vue') },
   { path: '/admin', name: 'admin', component: () => import('@/views/AdminView.vue'), meta: { rol: 'admin' } },
   { path: '/agente', name: 'agente', component: () => import('@/views/AgenteView.vue'), meta: { rol: 'agente' } },

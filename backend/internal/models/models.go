@@ -236,8 +236,28 @@ type AuditLog struct {
 
 func (AuditLog) TableName() string { return "auditoria" }
 
+// Sueldo y comisiones del agente no forman parte de las transacciones del
+// jugador; se gestionan aparte.
+type SolicitudCajero struct {
+	ID              uint       `gorm:"primaryKey" json:"id"`
+	UserID          uint       `gorm:"not null;index" json:"user_id"`
+	Tipo            string     `gorm:"not null;index" json:"tipo"` // deposito | retiro
+	Monto           int64      `gorm:"not null" json:"monto"`
+	Medio           string     `gorm:"not null" json:"medio"` // sinpe_movil | transferencia | efectivo
+	Comprobante     string     `json:"comprobante"`
+	NumeroTransferencia string  `json:"numero_transferencia"`
+	Jugador         string     `gorm:"-" json:"jugador,omitempty"`
+	Estado          string     `gorm:"not null;index;default:pendiente" json:"estado"` // pendiente | aprobada | rechazada
+	Motivo          string     `json:"motivo"`
+	RevisadoPor     *uint      `json:"revisado_por"`
+	RevisadoEn      *time.Time `json:"revisado_en"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+func (SolicitudCajero) TableName() string { return "solicitudes_cajero" }
+
 // LimitesJugador son los limites voluntarios de deposito y gasto que el
-// jugador se autoimpone (juego responsable). 0 = sin limite.
 type LimitesJugador struct {
 	UserID          uint      `gorm:"primaryKey" json:"user_id"`
 	DepositoDiario  int64     `gorm:"not null;default:0" json:"deposito_diario"`

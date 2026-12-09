@@ -55,6 +55,8 @@ func (h *RifasHandler) Listar(c *gin.Context) {
 			return
 		}
 		q = q.Where("id IN ?", ids)
+		// Las rifas abiertas ya pasadas no se muestran como pendientes.
+		q = q.Where("fecha_sorteo >= ? OR estado = ?", time.Now(), models.RifaSorteada)
 	}
 	var rifas []models.Rifa
 	if err := q.Order("estado asc, fecha_sorteo asc").Find(&rifas).Error; err != nil {

@@ -26,6 +26,7 @@ type Rifa struct {
 	Titulo             string    `gorm:"not null" json:"titulo"`
 	Descripcion        string    `json:"descripcion"`
 	Premio             string    `gorm:"not null" json:"premio"`
+	Foto               string    `json:"foto"`
 	PremioMonto        int64     `gorm:"not null;default:0" json:"premio_monto"` // si >0 se acredita al ganador
 	PrecioNumero       int64     `gorm:"not null" json:"precio_numero"`
 	DesdeNumero        int       `gorm:"not null;default:0" json:"desde_numero"`

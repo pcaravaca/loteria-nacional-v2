@@ -25,6 +25,7 @@ const titulos: Record<string, string> = {
   resultados: 'Resultados',
   reportes: 'Reportes',
   casino: 'Casino',
+  cajero: 'Cajero',
   perfil: 'Mi perfil',
   admin: 'Administración',
   agente: 'Panel de agente',
@@ -47,6 +48,7 @@ const nav = computed(() => {
     items.push({ to: { path: '/admin', query: { tab: 'casino' } }, label: 'Casino', ico: '🎲' })
   } else {
     items.push({ to: '/casino', label: 'Casino', ico: '🎰' })
+    items.push({ to: '/cajero', label: 'Cajero', ico: '💳' })
   }
   if (auth.esAgente) {
     items.push({ to: '/agente', label: 'Agente', ico: '🧾' })

@@ -84,6 +84,7 @@ func main() {
 	rifasH := handlers.NewRifasHandler(db)
 	adminRifasH := handlers.NewAdminRifasHandler(db)
 	accesosH := handlers.NewAdminAccesosHandler(db)
+	cajeroH := handlers.NewCajeroHandler(db)
 
 	api.POST("/auth/register", authH.Register)
 	api.GET("/config", cfgH.Config)
@@ -121,6 +122,8 @@ func main() {
 	authed.POST("/cuenta/identificacion/foto", cuentaH.SubirFotoDocumento)
 	authed.GET("/cuenta/limites", limitesH.Obtener)
 	authed.PUT("/cuenta/limites", limitesH.Actualizar)
+	authed.GET("/cajero/solicitudes", cajeroH.Misas)
+	authed.POST("/cajero/solicitudes", cajeroH.Solicitar)
 
 	admin := authed.Group("/admin")
 	admin.Use(middleware.RoleRequired(models.RolAdmin))
@@ -178,6 +181,11 @@ func main() {
 	adminAgente := authed.Group("/admin")
 	adminAgente.Use(middleware.RoleRequired(models.RolAdmin, models.RolAgente))
 	adminAgente.POST("/sorteos/:id/cerrar", adminH.CerrarSorteo)
+	adminAgente.GET("/cajero/solicitudes", cajeroH.Pendientes)
+	adminAgente.POST("/cajero/:id/aprobar", cajeroH.Aprobar)
+	adminAgente.POST("/cajero/:id/rechazar", cajeroH.Rechazar)
+	adminAgente.PUT("/cajero/:id", cajeroH.Actualizar)
+	adminAgente.PUT("/usuarios/:id/limites", limitesH.ActualizarPorID)
 
 	// Mini casino: el resultado y el pago se resuelven en el servidor.
 	authed.GET("/casino/games", casinoH.Games)
@@ -220,6 +228,23 @@ func main() {
 	pk.Use(middleware.GeoBlock(cfg))
 	pk.POST("/casino/poker", casinoH.PokerRepartir)
 	pk.POST("/casino/poker/:id/cobrar", casinoH.PokerCobrar)
+
+	// Juegos de mesa: dominó, ajedrez relámpago, backgammon y tetris por líneas.
+	// Todos cobran la apuesta al abrir la ronda y se verifican con las semillas.
+	mesa := authed.Group("")
+	mesa.Use(middleware.GeoBlock(cfg))
+	mesa.POST("/casino/domino/start", casinoH.DominoStart)
+	mesa.POST("/casino/domino/:id/move", casinoH.DominoMove)
+	mesa.GET("/casino/domino/:id/verificar", casinoH.DominoVerificar)
+	mesa.POST("/casino/ajedrez/start", casinoH.AjedrezStart)
+	mesa.POST("/casino/ajedrez/:id/move", casinoH.AjedrezMove)
+	mesa.GET("/casino/ajedrez/:id/verificar", casinoH.AjedrezVerificar)
+	mesa.POST("/casino/backgammon/start", casinoH.BackgammonStart)
+	mesa.POST("/casino/backgammon/:id/move", casinoH.BackgammonMove)
+	mesa.GET("/casino/backgammon/:id/verificar", casinoH.BackgammonVerificar)
+	mesa.POST("/casino/tetris/start", casinoH.TetrisStart)
+	mesa.POST("/casino/tetris/:id/move", casinoH.TetrisMove)
+	mesa.GET("/casino/tetris/:id/verificar", casinoH.TetrisVerificar)
 
 	if cfg.SorteosCierreAuto {
 		handlers.IniciarSweepSorteos(db, true, time.Duration(cfg.SorteosSweepMin)*time.Minute, 15*time.Minute)
