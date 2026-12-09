@@ -2,8 +2,10 @@
 import { onMounted, ref } from 'vue'
 import { api } from '@/api/client'
 import { colones, fechaHora } from '@/utils/formato'
-import type { Sorteo } from '@/types'
+import type { Apuesta, Sorteo } from '@/types'
 import ApuestaModal from '@/components/ApuestaModal.vue'
+import BoletoTapadoCard from '@/components/BoletoTapadoCard.vue'
+import BoletoTapadoModal from '@/components/BoletoTapadoModal.vue'
 import EmptyState from '@/components/EmptyState.vue'
 
 const sorteos = ref<Sorteo[]>([])
@@ -11,8 +13,29 @@ const cargando = ref(true)
 const error = ref('')
 const sorteoParaJugar = ref<Sorteo | null>(null)
 const recienComprado = ref<string | null>(null)
+const misBoletos = ref<Apuesta[]>([])
+const cargandoBoletos = ref(false)
+const errorBoletos = ref('')
+const boletoRevelado = ref<Apuesta | null>(null)
+
+async function cargarBoletos() {
+  cargandoBoletos.value = true
+  errorBoletos.value = ''
+  try {
+    const { data } = await api.get<Apuesta[]>('/apuestas/mias')
+    misBoletos.value = data
+      .filter((a) => a.boleto_tapado)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      .slice(0, 5)
+  } catch {
+    errorBoletos.value = 'No se pudieron cargar tus boletos tapados.'
+  } finally {
+    cargandoBoletos.value = false
+  }
+}
 
 onMounted(async () => {
+  await cargarBoletos()
   try {
     const { data } = await api.get<Sorteo[]>('/sorteos', { params: { estado: 'abierto' } })
     sorteos.value = data.slice(0, 6)
@@ -63,6 +86,35 @@ onMounted(async () => {
     <p v-if="error" class="error gallo-error">{{ error }}</p>
     <p v-if="recienComprado" class="gallo-ok">{{ recienComprado }}</p>
 
+    <section class="gallo-mio">
+      <div class="section-title">
+        <span>Tu boleto</span>
+        <button class="btn btn-ghost btn-sm" type="button" :disabled="cargandoBoletos" @click="cargarBoletos">
+          Actualizar
+        </button>
+      </div>
+
+      <div v-if="cargandoBoletos" class="cargando"><span class="spinner"></span> Consultando al gallo…</div>
+      <p v-else-if="errorBoletos" class="error">{{ errorBoletos }}</p>
+
+      <div v-else-if="misBoletos.length" class="gallo-mio-lista">
+        <BoletoTapadoCard
+          v-for="a in misBoletos"
+          :key="a.id"
+          :apuesta="a"
+          @revelar="boletoRevelado = $event"
+        />
+      </div>
+
+      <div v-else class="gallo-vacio">
+        <EmptyState
+          icono="🐔"
+          titulo="Todavía no tienes boleto tapado"
+          texto="Compra uno arriba y el gallo lo guardará hasta que el sorteo se califique."
+        />
+      </div>
+    </section>
+
     <section class="gallo-juegos">
       <div class="section-title">Boletos disponibles</div>
       <div v-if="cargando" class="cargando"><span class="spinner"></span> El gallo busca un sorteo…</div>
@@ -100,7 +152,12 @@ onMounted(async () => {
       :sorteo="sorteoParaJugar"
       tapado
       @cerrar="sorteoParaJugar = null"
-      @ok="recienComprado = `Boleto tapado registrado para ${sorteoParaJugar?.titulo}. Se revelará cuando el sorteo se califique.`; sorteoParaJugar = null"
+      @ok="recienComprado = `Boleto tapado registrado para ${sorteoParaJugar?.titulo}. Se revelará cuando el sorteo se califique.`; sorteoParaJugar = null; cargarBoletos()"
+    />
+    <BoletoTapadoModal
+      v-if="boletoRevelado"
+      :apuesta="boletoRevelado"
+      @cerrar="boletoRevelado = null"
     />
   </div>
 </template>
@@ -261,6 +318,25 @@ onMounted(async () => {
 .gallo-mini { margin: 0; font-size: 12px; color: var(--faint); }
 
 .gallo-vacio { margin: 40px 0; }
+.gallo-mio {
+  position: relative;
+  max-width: 1180px;
+  margin: 0 auto 28px;
+}
+
+.gallo-mio .section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gallo-mio-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .gallo-legal {
   max-width: 760px;
   margin: 40px auto 0;
