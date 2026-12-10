@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ajedrez — prueba partida completa (mock XHR)</title>
+  <style>
+    html, body { margin: 0; background: #0b1117; }
+    #app {
+      width: 840px;
+      margin: 18px auto;
+      padding: 18px;
+      box-sizing: border-box;
+      max-height: calc(100dvh - 36px);
+      overflow-y: auto;
+      background: #0f1c31;
+      border: 1px solid #25405f;
+      border-radius: 18px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <p style="text-align:center;color:#8aa;font:12px system-ui;margin:0 0 18px">
+    <a href="?seed=promo">Probar promoción</a> · <a href="?">Prueba normal</a>
+  </p>
+  <script>
+    // Test-only: mock XMLHttpRequest para no depender de autenticación/backend.
+    // Simula ajedrezResumenPartida y ajedrezResumen del backend, incluido el
+    // movimiento de la casa (el backend aplica la jugada de la casa después
+    // de la del jugador y devuelve el estado ya actualizado).
+    (function () {
+      const Orig = window.XMLHttpRequest;
+      function XHR() {
+        this.readyState = 0;
+        this.status = 0;
+        this.statusText = '';
+        this.responseText = '';
+        this.response = '';
+        this.responseXML = null;
+        this.headers = {};
+        this.requestBody = null;
+        this.onreadystatechange = null;
+        this.onload = null;
+        this.onerror = null;
+        this.onabort = null;
+        this.onloadend = null;
+        this.upload = { addEventListener() {}, setRequestHeader() {} };
+      }
+      XHR.prototype.open = function (method, url) {
+        this.method = method;
+        this.url = url;
+        this._url = url;
+      };
+      XHR.prototype.setRequestHeader = function (k, v) { this.headers[k.toLowerCase()] = v; };
+      XHR.prototype.getAllResponseHeaders = function () { return 'Content-Type: application/json\r\n'; };
+      XHR.prototype.getResponseHeader = function (k) {
+        return k.toLowerCase() === 'content-type' ? 'application/json' : null;
+      };
+      XHR.prototype.abort = function () {
+        this.readyState = 4;
+        if (this.onabort) this.onabort();
+        if (this.onloadend) this.onloadend();
+      };
+
+      // Secuencia guiada: la casa responde siempre después de la jugada del
+      // jugador. Los estados incluyen el movimiento de la casa ya aplicado.
+      const PARCHES_BLANCA = [
+        'e2e4', 'e7e5', 'f1c4', 'f8d6', 'd1h5', 'g8f6', 'h5f7'
+      ];
+      const PARCHES_NEGRA = ['f2f3', 'e7e5', 'g2g4', 'd8h4'];
+
+      function estadoBase(fen, turno, jugadas, ultimo, legales, saldo) {
+        return {
+          fen,
+          turno,
+          jugadas,
+          ultimo,
+          legales,
+          estado: 'abierta',
+          resultado: '',
+          motivo: '',
+          multiplicador: 1,
+          premio: 0,
+          premio_pagado: 0,
+          saldo,
+          server_seed_hash: '0',
+          nonce: 1
+        };
+      }
+
+      // Estados para blancas: 0 inicial, 1 después de 1.e4 e5, 2 después de
+      // 2.Bc4 d6, 3 después de 3.Qh5 Nc6, 4 tras 4.Qxf7#.
+      const BLANCAS = [
+        estadoBase(
+          "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+          "w",
+          [],
+          "",
+          ["g1h3", "g1f3", "b1c3", "b1a3", "h2h3", "g2g3", "f2f3", "e2e3", "d2d3", "c2c3", "b2b3", "a2a3", "h2h4", "g2g4", "f2f4", "e2e4", "d2d4", "c2c4", "b2b4", "a2a4"],
+          500
+        ),
+        estadoBase(
+          "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+          "w",
+          ["e2e4", "e7e5"],
+          "e7e5",
+          ["g1h3", "g1f3", "g1e2", "f1a6", "f1b5", "f1c4", "f1d3", "f1e2", "e1e2", "d1h5", "d1g4", "d1f3", "d1e2", "b1c3", "b1a3", "h2h3", "g2g3", "f2f3", "d2d3", "c2c3", "b2b3", "a2a3", "h2h4", "g2g4", "f2f4", "d2d4", "c2c4", "b2b4", "a2a4"],
+          500
+        ),
+        estadoBase(
+          "rnbqk1nr/pppp1ppp/3b4/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 2 3",
+          "w",
+          ["e2e4", "e7e5", "f1c4", "f8d6"],
+          "f8d6",
+          ["c4f7", "c4e6", "c4a6", "c4d5", "c4b5", "c4d3", "c4b3", "c4e2", "c4f1", "g1h3", "g1f3", "g1e2", "e1e2", "e1f1", "d1h5", "d1g4", "d1f3", "d1e2", "b1c3", "b1a3", "h2h3", "g2g3", "f2f3", "d2d3", "c2c3", "b2b3", "a2a3", "h2h4", "g2g4", "f2f4", "d2d4", "b2b4", "a2a4"],
+          500
+        ),
+        estadoBase(
+          "rnbqk2r/pppp1ppp/3b1n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
+          "w",
+          ["e2e4", "e7e5", "f1c4", "f8d6", "d1h5", "g8f6"],
+          "g8f6",
+          ["h5h7", "h5f7", "h5h6", "h5g6", "h5g5", "h5f5", "h5e5", "h5h4", "h5g4", "h5h3", "h5f3", "h5e2", "h5d1", "c4f7", "c4e6", "c4a6", "c4d5", "c4b5", "c4d3", "c4b3", "c4e2", "c4f1", "g1h3", "g1f3", "g1e2", "e1e2", "e1f1", "e1d1", "b1c3", "b1a3", "h2h3", "g2g3", "f2f3", "d2d3", "c2c3", "b2b3", "a2a3", "h2h4", "g2g4", "f2f4", "d2d4", "b2b4", "a2a4"],
+          500
+        ),
+        (function () {
+          const s = estadoBase(
+            "rnbqk2r/pppp1Qpp/3b1n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4",
+            "b",
+            ["e2e4", "e7e5", "f1c4", "f8d6", "d1h5", "g8f6", "h5f7"],
+            "h5f7",
+            [],
+            2200
+          );
+          s.estado = 'pagada';
+          s.resultado = "blancas";
+          s.motivo = "mate";
+          s.multiplicador = 1.7;
+          s.premio = 1700;
+          s.premio_pagado = 1700;
+          return s;
+        })()
+      ];
+
+      // Estados para negras: el backend juega primero, así que la partida
+      // empieza en el estado después de 1.f3 (jugada de la casa). 0 es ese
+      // estado; 1 es después de ...e5 y 2.g4; 2 es tras 2...Qh4#.
+      const NEGRAS = [
+        estadoBase(
+          "rnbqkbnr/pppppppp/8/8/8/5P2/PPPPP1PP/RNBQKBNR b KQkq - 0 1",
+          "b",
+          ["f2f3"],
+          "f2f3",
+          ["g8h6", "g8f6", "b8c6", "b8a6", "h7h6", "g7g6", "f7f6", "e7e6", "d7d6", "c7c6", "b7b6", "a7a6", "h7h5", "g7g5", "f7f5", "e7e5", "d7d5", "c7c5", "b7b5", "a7a5"],
+          500
+        ),
+        estadoBase(
+          "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2",
+          "b",
+          ["f2f3", "e7e5", "g2g4"],
+          "g2g4",
+          ["g8e7", "g8h6", "g8f6", "f8e7", "f8d6", "f8c5", "f8b4", "f8a3", "e8e7", "d8e7", "d8f6", "d8g5", "d8h4", "b8c6", "b8a6", "h7h6", "g7g6", "f7f6", "d7d6", "c7c6", "b7b6", "a7a6", "e5e4", "h7h5", "g7g5", "f7f5", "d7d5", "c7c5", "b7b5", "a7a5"],
+          500
+        ),
+        (function () {
+          const s = estadoBase(
+            "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3",
+            "w",
+            ["f2f3", "e7e5", "g2g4", "d8h4"],
+            "d8h4",
+            [],
+            2200
+          );
+          s.estado = 'pagada';
+          s.resultado = "negras";
+          s.motivo = "mate";
+          s.multiplicador = 1.7;
+          s.premio = 1700;
+          s.premio_pagado = 1700;
+          return s;
+        })()
+      ];
+
+      // Posición de prueba de promoción: peón blanco en a7, reyes en a1/h1.
+      const PROMO_FEN = '8/P7/8/8/8/8/8/K6k w - - 0 1';
+      const PROMO_LEGALES = ['a1b2', 'a1a2', 'a1b1', 'a7a8q', 'a7a8r', 'a7a8b', 'a7a8n'];
+      const PROMO_AFTER_FEN = 'Q7/8/8/8/8/8/8/K6k b - - 0 1';
+      const PROMO_AFTER_LEGALES = ['h1h2', 'h1g1'];
+
+      // Índice del estado que devuelve cada jugada del jugador.
+      const SIGUIENTE_BLANCA = { 'e2e4': 1, 'f1c4': 2, 'd1h5': 3, 'h5f7': 4 };
+      const SIGUIENTE_NEGRA = { 'e7e5': 1, 'd8h4': 2 };
+
+      // Mock mate en una (puzzle curado, verificado con python-chess).
+      const MATE_FEN = '8/2K5/k7/8/7Q/8/8/8 w - - 0 1';
+      const MATE_OPCIONES = [
+        { uci: 'h4a4', etiqueta: 'Dama h4-a4' },
+        { uci: 'h4h5', etiqueta: 'Dama h4-h5' },
+        { uci: 'h4b4', etiqueta: 'Dama h4-b4' },
+        { uci: 'c7c8', etiqueta: 'Rey c7-c8' }
+      ];
+      const MATE_CORRECTA = 'h4a4';
+
+      let saldoMock = 1000;
+      let indiceBlancas = 0;
+      let indiceNegras = 0;
+
+      function partidaResponse(color, indice, id) {
+        const base = color === 'blancas' ? BLANCAS[indice] : NEGRAS[indice];
+        return Object.assign({}, base, {
+          partida_id: id,
+          color,
+          monto: 500
+        });
+      }
+
+      XHR.prototype.send = function (body) {
+        const self = this;
+        this.requestBody = body;
+        setTimeout(function () {
+          try {
+            window.__MOCK_LOG = window.__MOCK_LOG || [];
+            window.__MOCK_LOG.push({ url: self._url, method: self.method, body: self.requestBody });
+            const u = new URL(self._url, location.origin);
+            let data;
+            if (u.pathname.endsWith('/auth/me')) {
+              data = { id: 1, email: 'prueba@diamondsb.com', rol: 'jugador', saldo: saldoMock };
+            } else if (u.pathname.endsWith('/casino/ajedrez/partida/start')) {
+              const req = JSON.parse(self.requestBody || '{}');
+              const monto = Number(req.monto || 500);
+              saldoMock = Math.max(0, saldoMock - monto);
+              if (req.client_seed === 'promo') {
+                data = {
+                  partida_id: 103,
+                  monto,
+                  color: 'blancas',
+                  fen: PROMO_FEN,
+                  turno: 'w',
+                  jugadas: [],
+                  ultimo: '',
+                  legales: PROMO_LEGALES,
+                  estado: 'abierta',
+                  resultado: '',
+                  motivo: '',
+                  multiplicador: 1,
+                  premio: 0,
+                  premio_pagado: 0,
+                  saldo: saldoMock,
+                  server_seed_hash: '0',
+                  nonce: 1
+                };
+              } else if (req.color === 'negras') {
+                indiceNegras = 0;
+                data = partidaResponse('negras', 0, 101);
+              } else {
+                indiceBlancas = 0;
+                data = partidaResponse('blancas', 0, 102);
+              }
+              data.monto = monto;
+              data.saldo = saldoMock;
+            } else if (u.pathname.endsWith('/casino/ajedrez/partida/103/move')) {
+              const req = JSON.parse(self.requestBody || '{}');
+              if (req.uci === 'a7a8q') {
+                data = {
+                  partida_id: 103,
+                  monto: 500,
+                  color: 'blancas',
+                  fen: PROMO_AFTER_FEN,
+                  turno: 'b',
+                  jugadas: ['a7a8q'],
+                  ultimo: 'a7a8q',
+                  legales: PROMO_AFTER_LEGALES,
+                  estado: 'abierta',
+                  resultado: '',
+                  motivo: '',
+                  multiplicador: 1,
+                  premio: 0,
+                  premio_pagado: 0,
+                  saldo: saldoMock,
+                  server_seed_hash: '0',
+                  nonce: 1
+                };
+              } else {
+                data = { error: 'jugada ilegal' };
+              }
+            } else if (/\/casino\/ajedrez\/partida\/(101|102)\/move$/.test(u.pathname)) {
+              const req = JSON.parse(self.requestBody || '{}');
+              const m = u.pathname.match(/\/partida\/(\d+)\/move$/);
+              const id = m ? Number(m[1]) : NaN;
+              const color = id === 101 ? 'negras' : 'blancas';
+              const sig = color === 'blancas' ? SIGUIENTE_BLANCA : SIGUIENTE_NEGRA;
+              const indiceActual = color === 'blancas' ? indiceBlancas : indiceNegras;
+              const siguiente = sig[req.uci];
+              if (siguiente === undefined) {
+                data = { error: 'jugada ilegal' };
+              } else if (color === 'blancas' ? indiceBlancas >= BLANCAS.length - 1 : indiceNegras >= NEGRAS.length - 1) {
+                data = { error: 'la partida ya esta cerrada' };
+              } else {
+                if (color === 'blancas') indiceBlancas = siguiente; else indiceNegras = siguiente;
+                data = partidaResponse(color, siguiente, id);
+                if (data.estado === 'pagada') saldoMock = data.saldo;
+              }
+            } else if (u.pathname.endsWith('/casino/ajedrez/start')) {
+              const req = JSON.parse(self.requestBody || '{}');
+              const monto = Number(req.monto || 500);
+              saldoMock = Math.max(0, saldoMock - monto);
+              data = {
+                ronda_id: 201,
+                monto,
+                fen: MATE_FEN,
+                tema: 'KQ',
+                opciones: MATE_OPCIONES,
+                estado: 'abierta',
+                multiplicador: 0,
+                premio: 0,
+                premio_pagado: 0,
+                jugadas: [],
+                saldo: saldoMock,
+                server_seed_hash: 'mock',
+                nonce: 1
+              };
+            } else if (u.pathname.endsWith('/casino/ajedrez/201/move')) {
+              const req = JSON.parse(self.requestBody || '{}');
+              const op = MATE_OPCIONES[Number(req.opcion)];
+              const acierto = !!op && op.uci === MATE_CORRECTA;
+              const premio = acierto ? 1750 : 0;
+              saldoMock = acierto ? saldoMock + 1750 : saldoMock;
+              data = {
+                ronda_id: 201,
+                monto: 500,
+                fen: MATE_FEN,
+                tema: 'KQ',
+                opciones: MATE_OPCIONES,
+                estado: 'pagada',
+                multiplicador: acierto ? 3.5 : 0,
+                premio,
+                premio_pagado: premio,
+                jugadas: [acierto ? MATE_CORRECTA : op?.uci],
+                saldo: saldoMock,
+                server_seed_hash: 'mock',
+                nonce: 1
+              };
+            } else {
+              data = { error: 'no mock' };
+            }
+            window.__MOCK_LOG.push({ resp: data });
+            self.status = 200;
+            self.statusText = 'OK';
+            self.responseText = JSON.stringify(data);
+            self.response = data;
+            self.readyState = 4;
+            if (self.onreadystatechange) self.onreadystatechange();
+            if (self.onload) self.onload();
+            if (self.onloadend) self.onloadend();
+          } catch (e) {
+            self.status = 500;
+            self.responseText = JSON.stringify({ error: String(e) });
+            self.response = { error: String(e) };
+            self.readyState = 4;
+            if (self.onreadystatechange) self.onreadystatechange();
+            if (this.onerror) this.onerror();
+            if (self.onloadend) self.onloadend();
+          }
+        }, 0);
+      };
+      window.XMLHttpRequest = XHR;
+    })();
+  </script>
+  <script type="module">
+    import { createApp, h } from 'vue'
+    import { createPinia, setActivePinia } from 'pinia'
+    import AjedrezGame from '/src/components/casino/juegos/AjedrezGame.vue'
+    import { useAuthStore } from '/src/stores/auth.ts'
+    import '/src/styles/main.css'
+    import '/src/styles/casino-temas.css'
+
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const auth = useAuthStore()
+    auth.token = 'mock'
+    auth.user = { saldo: 1000 }
+
+    createApp({
+      render: () => h(AjedrezGame, {
+        monto: 500,
+        clientSeed: new URLSearchParams(location.search).get('seed') || 'prueba',
+      }),
+    }).mount('#app')
+  </script>
+</body>
+</html>

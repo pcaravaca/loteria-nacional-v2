@@ -154,7 +154,15 @@ function elegirModalidad(m: Modalidad) {
   error.value = ''
   seleccionada.value = null
   promocion.value = null
-  if (m === 'mate' && !demo.value) armarDemo()
+  // No dejar rondas de la otra modalidad a la vista: al cambiar se empieza
+  // limpio, para no mostrar un resultado o una partida antigua.
+  if (m === 'mate') {
+    partida.value = null
+    demo.value = null
+    armarDemo()
+  } else {
+    ronda.value = null
+  }
   reproducir('click')
 }
 
@@ -373,48 +381,40 @@ onMounted(() => {
       </button>
     </div>
 
-    <div class="tablero">
-      <div v-for="(fila, r) in filas" :key="r" class="fila">
-        <div
-          v-for="(celda, c) in fila"
-          :key="c"
-          class="celda"
-          :class="{
-            clara: (r + c) % 2 === 0,
-            oscura: (r + c) % 2 === 1,
-            seleccionada: nombreDe(r, c) === seleccionada,
-            destino: destinos.has(nombreDe(r, c)),
-            ultimo: ultimoPar.has(nombreDe(r, c)),
-            'resalta-ganador': matePar.has(nombreDe(r, c)) || jugadaPar.has(nombreDe(r, c)),
-            tactil: modalidad === 'partida' && partidaAbierta && turnoJugador && celda !== '',
-          }"
-          @click="tocarCasilla(r, c)"
-        >
-          <span v-if="c === 0" class="co co-rank">{{ 8 - r }}</span>
-          <span v-if="r === 7" class="co co-file">{{ String.fromCharCode(97 + c) }}</span>
-          <span
-            v-if="celda"
-            class="pieza"
-            :class="{ negra: esNegra(celda) }"
-            v-html="PIEZAS_AJEDREZ[celda]"
-          />
-          <span
-            v-if="destinos.has(nombreDe(r, c))"
-            class="dot"
-            :class="{ captura: celda !== '' }"
-          />
+    <div class="tablero-wrap">
+      <div v-for="r in 8" :key="'r' + r" class="co co-rank" :style="{ gridRow: r + 1, gridColumn: 1 }">{{ 9 - r }}</div>
+      <div v-for="c in 8" :key="'f' + c" class="co co-file" :style="{ gridRow: 10, gridColumn: c + 1 }">{{ String.fromCharCode(96 + c) }}</div>
+      <div class="tablero">
+        <div v-for="(fila, r) in filas" :key="r" class="fila">
+          <div
+            v-for="(celda, c) in fila"
+            :key="c"
+            class="celda"
+            :class="{
+              clara: (r + c) % 2 === 0,
+              oscura: (r + c) % 2 === 1,
+              seleccionada: nombreDe(r, c) === seleccionada,
+              destino: destinos.has(nombreDe(r, c)),
+              ultimo: ultimoPar.has(nombreDe(r, c)),
+              'resalta-ganador': matePar.has(nombreDe(r, c)) || jugadaPar.has(nombreDe(r, c)),
+              tactil: modalidad === 'partida' && partidaAbierta && turnoJugador && celda !== '',
+            }"
+            @click="tocarCasilla(r, c)"
+          >
+            <span
+              v-if="celda"
+              class="pieza"
+              :class="{ negra: esNegra(celda) }"
+              v-html="PIEZAS_AJEDREZ[celda]"
+            />
+            <span
+              v-if="destinos.has(nombreDe(r, c))"
+              class="dot"
+              :class="{ captura: celda !== '' }"
+            />
+          </div>
         </div>
       </div>
-    </div>
-
-    <div v-if="promocion" class="promocion">
-      <span>Promoción:</span>
-      <button
-        v-for="p in ['q', 'r', 'b', 'n']"
-        :key="p"
-        class="btn btn-opcion"
-        @click="enviar(promocion!.desde + promocion!.hasta + p)"
-      >{{ GLIFOS[partida?.color === 'blancas' ? p.toUpperCase() : p] ?? p }}</button>
     </div>
 
     <p class="rtp">
@@ -450,9 +450,12 @@ onMounted(() => {
           </b>
           <template v-else>Pulsá <b>Empezar</b> para jugar una posición real.</template>
         </span>
+        <button class="btn btn-primary" :disabled="cargando" @click="empezar">
+          {{ cargando ? 'Abriendo…' : 'Empezar por ' + colones(monto) }}
+        </button>
       </div>
 
-      <div v-if="!ronda" class="controles">
+      <div v-else-if="!ronda" class="controles">
         <button class="btn btn-primary btn-block" :disabled="cargando" @click="empezar">
           {{ cargando ? 'Abriendo…' : 'Empezar por ' + colones(monto) }}
         </button>
@@ -505,6 +508,15 @@ onMounted(() => {
           <span class="aviso" v-if="partidaAbierta && turnoJugador">Tu turno: tocá una pieza y después el destino.</span>
           <span class="aviso" v-else-if="partidaAbierta">Jugó la casa…</span>
           <span class="aviso" v-if="partida.jugadas.length">Jugadas: {{ partida.jugadas.length }}</span>
+          <div v-if="promocion" class="promocion">
+            <span>Promoción:</span>
+            <button
+              v-for="p in ['q', 'r', 'b', 'n']"
+              :key="p"
+              class="btn btn-opcion"
+              @click="enviar(promocion!.desde + promocion!.hasta + p)"
+            >{{ GLIFOS[partida?.color === 'blancas' ? p.toUpperCase() : p] ?? p }}</button>
+          </div>
         </div>
         <div v-if="!partidaAbierta" class="controles">
           <button class="btn btn-primary btn-block" :disabled="cargando" @click="empezar">
@@ -527,7 +539,21 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.ajedrez { display: flex; flex-direction: column; gap: 10px; }
+.ajedrez {
+  display: grid;
+  grid-template-columns: minmax(0, 430px) minmax(250px, 1fr);
+  grid-template-rows: auto auto auto 1fr auto;
+  grid-template-areas:
+    "head head"
+    "modos modos"
+    "board controls"
+    "rtp rtp"
+    "extra extra";
+  gap: 10px;
+  align-items: start;
+}
+.ajedrez-head { grid-area: head; }
+.modos { grid-area: modos; }
 .ajedrez-head {
   display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
   padding: 10px 12px; border-radius: 12px;
@@ -549,14 +575,30 @@ onMounted(() => {
 .modo.activa { background: rgba(16, 185, 129, .22); border-color: var(--gold); color: var(--text); }
 .colores { display: flex; gap: 6px; flex: 1 1 100%; }
 
+.tablero-wrap {
+  grid-area: board;
+  display: grid;
+  grid-template-columns: 22px repeat(8, minmax(0, 1fr));
+  grid-template-rows: 24px repeat(8, minmax(0, 1fr)) 24px;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
 .tablero {
-  display: flex; flex-direction: column; gap: 0; width: min(360px, 100%);
-  margin: 0 auto; border-radius: 12px; overflow: hidden;
+  grid-column: 2 / span 8;
+  grid-row: 2 / span 8;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  border-radius: 12px;
+  overflow: hidden;
   border: 2px solid rgba(232, 206, 122, .45);
   box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
 }
-.fila { display: grid; grid-template-columns: repeat(8, 1fr); }
-.celda { aspect-ratio: 1; display: grid; place-items: center; position: relative; }
+.fila { display: contents; }
+.celda { aspect-ratio: auto; display: grid; place-items: center; position: relative; }
 /* El ambiente tiñe el tablero; el fallback es el verde/crema de siempre. */
 .celda.clara { background: var(--tm-board-light, #e8dcc0); }
 .celda.oscura { background: var(--tm-board-dark, #0f9d6b); }
@@ -564,17 +606,17 @@ onMounted(() => {
 .celda.seleccionada { box-shadow: inset 0 0 0 3px var(--gold); }
 .celda.ultimo { box-shadow: inset 0 0 0 3px rgba(232, 206, 122, .8); }
 .celda.resalta-ganador { box-shadow: inset 0 0 0 3px var(--gold), inset 0 0 18px rgba(245, 185, 66, .8); }
-/* Coordenadas a-h / 1-8: solo en la columna y la fila del borde, como un
-   tablero de torneo (el tablero no se carga con 64 etiquetas). */
+/* Coordenadas a-h / 1-8: fuera del tablero, en la retícula del contenedor. */
 .co {
-  position: absolute; z-index: 2; pointer-events: none;
-  font-size: clamp(9px, 2.6vw, 13px); font-weight: 700;
-  font-family: var(--display); line-height: 1;
+  display: grid;
+  place-items: center;
+  font-size: clamp(11px, 3vw, 15px);
+  font-weight: 700;
+  font-family: var(--display);
+  line-height: 1;
+  color: var(--muted);
+  user-select: none;
 }
-.co-rank { top: 2px; left: 3px; }
-.co-file { bottom: 2px; right: 3px; }
-.celda.clara .co { color: rgba(0, 0, 0, .5); }
-.celda.oscura .co { color: rgba(255, 255, 255, .62); }
 .celda .pieza {
   display: grid; place-items: center; width: 88%; height: 88%;
   position: relative; z-index: 1;
@@ -591,9 +633,9 @@ onMounted(() => {
   width: 82%; height: 82%; border-radius: 999px;
 }
 
-.promocion { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.promocion { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; flex: 1 1 100%; font-size: 13px; color: var(--muted); }
 
-.controles { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.controles { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; grid-area: controls; }
 .controles .btn { flex: 1 1 140px; }
 .btn-opcion { background: rgba(16, 185, 129, .12); border: 1px solid rgba(16, 185, 129, .4); color: var(--text); font-family: var(--display); }
 .btn-opcion:hover { background: rgba(16, 185, 129, .22); }
@@ -602,11 +644,26 @@ onMounted(() => {
 .ayuda { flex: 1 1 100%; margin: 0; text-align: center; font-size: 11.5px; color: var(--faint); }
 .ayuda b { color: var(--text); }
 .aviso { flex: 1 1 100%; text-align: center; font-size: 12px; color: var(--faint); font-style: italic; }
-.rtp { display: flex; justify-content: center; align-items: baseline; gap: 6px; flex-wrap: wrap; margin: 0; font-size: 12px; color: var(--muted); }
+.rtp { display: flex; justify-content: center; align-items: baseline; gap: 6px; flex-wrap: wrap; margin: 0; font-size: 12px; color: var(--muted); grid-area: rtp; }
 .rtp b { color: var(--text); }
 .rtp small { color: var(--faint); font-size: 11px; }
 
-.resultado { text-align: center; padding: 10px; border-radius: 10px; background: rgba(0,0,0,.3); border: 1px solid var(--border-soft); font-size: 14px; color: var(--muted); }
+.resultado { text-align: center; padding: 10px; border-radius: 10px; background: rgba(0,0,0,.3); border: 1px solid var(--border-soft); font-size: 14px; color: var(--muted); grid-area: extra; }
 .resultado.gana { background: var(--prim-dim); border-color: rgba(16,185,129,.35); color: var(--prim-2); font-weight: 700; }
-.error-text { color: #f87171; font-size: 12px; margin: 0; }
+.error-text { color: #f87171; font-size: 12px; margin: 0; grid-area: extra; }
+
+/* En pantallas estrechas el tablero queda solo y los controles van debajo,
+   para que el cartón no quede escondido bajo la cabecera. */
+@media (max-width: 900px) {
+  .ajedrez {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "modos"
+      "board"
+      "controls"
+      "rtp"
+      "extra";
+  }
+}
 </style>
