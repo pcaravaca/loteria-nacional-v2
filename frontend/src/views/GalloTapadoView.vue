@@ -22,8 +22,9 @@ async function cargarBoletos() {
   cargandoBoletos.value = true
   errorBoletos.value = ''
   try {
-    const { data } = await api.get<Apuesta[]>('/apuestas/mias')
-    misBoletos.value = data
+    const { data: res } = await api.get('/apuestas/mias')
+    const lista: Apuesta[] = Array.isArray(res) ? res : ((res as any).items ?? [])
+    misBoletos.value = lista
       .filter((a) => a.boleto_tapado)
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .slice(0, 5)
@@ -32,6 +33,13 @@ async function cargarBoletos() {
   } finally {
     cargandoBoletos.value = false
   }
+}
+
+function comprado() {
+	const titulo = sorteoParaJugar.value?.titulo ?? 'el sorteo'
+	recienComprado.value = `Boleto tapado registrado para ${titulo}. Se revelará cuando el sorteo se califique.`
+	sorteoParaJugar.value = null
+	cargarBoletos()
 }
 
 onMounted(async () => {
@@ -132,7 +140,7 @@ onMounted(async () => {
           <h2>{{ s.titulo }}</h2>
           <p class="gallo-juego">{{ s.loteria?.nombre }}</p>
           <div class="gallo-carta-datos">
-            <span>Número <strong>1</strong></span>
+            <span>Número <strong>secreto</strong></span>
             <span>Costo <strong>{{ colones(s.loteria?.costo_numero ?? 0) }}</strong></span>
           </div>
           <button class="btn btn-primary gallo-comprar" @click="sorteoParaJugar = s">
@@ -152,7 +160,7 @@ onMounted(async () => {
       :sorteo="sorteoParaJugar"
       tapado
       @cerrar="sorteoParaJugar = null"
-      @ok="recienComprado = `Boleto tapado registrado para ${sorteoParaJugar?.titulo}. Se revelará cuando el sorteo se califique.`; sorteoParaJugar = null; cargarBoletos()"
+      @ok="comprado"
     />
     <BoletoTapadoModal
       v-if="boletoRevelado"
