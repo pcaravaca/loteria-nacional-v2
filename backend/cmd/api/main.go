@@ -98,6 +98,7 @@ func main() {
 	rifasH := handlers.NewRifasHandler(db)
 	adminRifasH := handlers.NewAdminRifasHandler(db)
 	accesosH := handlers.NewAdminAccesosHandler(db)
+	cajeroH := handlers.NewCajeroHandler(db)
 
 	api.POST("/auth/register", authH.Register)
 	api.GET("/config", cfgH.Config)
@@ -213,6 +214,13 @@ authed.GET("/apuestas/:id/ticket", apuestasH.Ticket)
 	admin.POST("/rifas/:id/graduar", adminRifasH.Graduar)
 	admin.POST("/cs/alertas/:id/revisar", alertasH.Revisar)
 	admin.PATCH("/casino/games/:codigo", casinoH.ActualizarJuego)
+	// Cajero por SINPE MOVIL: el jugador solicita y el admin aprueba/rechaza.
+	authed.GET("/cajero/solicitudes", cajeroH.Misas)
+	authed.POST("/cajero/solicitudes", cajeroH.Solicitar)
+	admin.GET("/cajero/solicitudes", cajeroH.Pendientes)
+	admin.PUT("/cajero/:id", cajeroH.Actualizar)
+	admin.POST("/cajero/:id/aprobar", cajeroH.Aprobar)
+	admin.POST("/cajero/:id/rechazar", cajeroH.Rechazar)
 
 	// Blackjack: una mano de varios turnos (con bloqueo geografico).
 	bj := authed.Group("")

@@ -70,6 +70,7 @@ func Open(cfg *config.Config) (*gorm.DB, error) {
 		&models.JugadorGrupo{},
 		&models.AccesoContenido{},
 		&models.AlertaCS{},
+		&models.SolicitudCajero{},
 	); err != nil {
 		return nil, fmt.Errorf("automigrate: %w", err)
 	}

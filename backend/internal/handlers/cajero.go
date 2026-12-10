@@ -24,19 +24,19 @@ type CajeroHandler struct {
 func NewCajeroHandler(db *gorm.DB) *CajeroHandler { return &CajeroHandler{db: db} }
 
 const (
-	cajeroPendiente  = "pendiente"
-	cajeroAprobada   = "aprobada"
-	cajeroRechazada  = "rechazada"
-	medioSinpeMovil  = "sinpe_movil"
+	cajeroPendiente    = "pendiente"
+	cajeroAprobada     = "aprobada"
+	cajeroRechazada    = "rechazada"
+	medioSinpeMovil    = "sinpe_movil"
 	medioTransferencia = "transferencia"
-	medioEfectivo    = "efectivo"
+	medioEfectivo      = "efectivo"
 )
 
 type cajeroRequest struct {
-	Tipo               string `json:"tipo" binding:"required"`
-	Monto              int64  `json:"monto" binding:"required,min=1"`
-	Medio              string `json:"medio" binding:"required"`
-	Comprobante        string `json:"comprobante"`
+	Tipo                string `json:"tipo" binding:"required"`
+	Monto               int64  `json:"monto" binding:"required,min=1"`
+	Medio               string `json:"medio" binding:"required"`
+	Comprobante         string `json:"comprobante"`
 	NumeroTransferencia string `json:"numero_transferencia"`
 }
 
@@ -84,17 +84,16 @@ func (h *CajeroHandler) Solicitar(c *gin.Context) {
 		}
 	}
 
-	var solicitud models.SolicitudCajero
-	err := h.db.Create(&models.SolicitudCajero{
-		UserID:                 userID,
-		Tipo:                   req.Tipo,
-		Monto:                  req.Monto,
-		Medio:                  req.Medio,
-		Comprobante:            strings.TrimSpace(req.Comprobante),
-		NumeroTransferencia:    strings.TrimSpace(req.NumeroTransferencia),
-		Estado:                 cajeroPendiente,
-	}).Error
-	if err != nil {
+	solicitud := models.SolicitudCajero{
+		UserID:              userID,
+		Tipo:                req.Tipo,
+		Monto:               req.Monto,
+		Medio:               req.Medio,
+		Comprobante:         strings.TrimSpace(req.Comprobante),
+		NumeroTransferencia: strings.TrimSpace(req.NumeroTransferencia),
+		Estado:              cajeroPendiente,
+	}
+	if err := h.db.Create(&solicitud).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudo registrar la solicitud"})
 		return
 	}
@@ -210,8 +209,15 @@ func (h *CajeroHandler) Aprobar(c *gin.Context) {
 				return err
 			}
 		}
-		return tx.Model(&models.SolicitudCajero{}).Where("id = ? AND estado = ?", id, cajeroPendiente).
-			Updates(actualizar).Error
+		res := tx.Model(&models.SolicitudCajero{}).Where("id = ? AND estado = ?", id, cajeroPendiente).
+			Updates(actualizar)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrCajeroYaResuelta
+		}
+		return nil
 	})
 	if err != nil {
 		if err == ErrCajeroYaResuelta || err == ErrCajeroSaldoInsuficiente {
@@ -250,16 +256,19 @@ func (h *CajeroHandler) Actualizar(c *gin.Context) {
 	}
 	ahora := time.Now()
 	revisadoPor := c.GetUint("userID")
-	err = h.db.Model(&models.SolicitudCajero{}).
+	result := h.db.Model(&models.SolicitudCajero{}).
 		Where("id = ? AND estado = ? AND tipo = ?", id, cajeroPendiente, "retiro").
 		Updates(map[string]any{
 			"medio":        strings.TrimSpace(req.Medio),
 			"revisado_por": &revisadoPor,
 			"revisado_en":  &ahora,
-			"actualizado_en": ahora,
-		}).Error
-	if err != nil {
+		})
+	if result.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudo actualizar la solicitud"})
+		return
+	}
+	if result.RowsAffected == 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "la solicitud ya no esta pendiente"})
 		return
 	}
 	RegistrarAuditoria(h.db, c, c.GetUint("userID"), "cajero.actualizar_medio", "solicitud_cajero",
@@ -290,16 +299,20 @@ func (h *CajeroHandler) Rechazar(c *gin.Context) {
 	}
 	ahora := time.Now()
 	revisadoPor := operador
-	err = h.db.Model(&models.SolicitudCajero{}).
+	result := h.db.Model(&models.SolicitudCajero{}).
 		Where("id = ? AND estado = ?", id, cajeroPendiente).
 		Updates(map[string]any{
 			"estado":       cajeroRechazada,
 			"revisado_por": &revisadoPor,
 			"revisado_en":  &ahora,
 			"motivo":       strings.TrimSpace(req.Motivo),
-		}).Error
-	if err != nil {
+		})
+	if result.Error != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudo registrar el rechazo"})
+		return
+	}
+	if result.RowsAffected == 0 {
+		c.JSON(http.StatusConflict, gin.H{"error": "la solicitud ya no esta pendiente"})
 		return
 	}
 	RegistrarAuditoria(h.db, c, operador, "cajero.rechazar", "solicitud_cajero",
