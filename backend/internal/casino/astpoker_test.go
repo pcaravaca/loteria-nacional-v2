@@ -122,22 +122,28 @@ func TestPokerReparteSinRetenidasReemplazaTodo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PokerReparte: %v", err)
 	}
-	inicial, ok1 := out.Data["iniciales"].([]string)
 	finales, ok2 := out.Data["cartas"].([]string)
-	if !ok1 || !ok2 || len(inicial) != 5 || len(finales) != 5 {
-		t.Fatalf("datos inesperados: iniciales=%v cartas=%v", out.Data["iniciales"], out.Data["cartas"])
+	retencion, ok3 := out.Data["retencion"].([]bool)
+	if !ok2 || !ok3 || len(finales) != 5 || len(retencion) != 5 {
+		t.Fatalf("datos inesperados: cartas=%v retencion=%v", out.Data["cartas"], out.Data["retencion"])
 	}
-	for _, c := range inicial {
-		for _, f := range finales {
-			if c == f {
-				t.Errorf("la carta %s se reemplazo por si misma", c)
-			}
+	for i, v := range retencion {
+		if v {
+			t.Errorf("posicion %d se sostino aunque la lista de retencion estaba vacia", i)
 		}
+	}
+	vistas := map[string]bool{}
+	for _, c := range finales {
+		if vistas[c] {
+			t.Errorf("la mano final tiene la carta duplicada %s", c)
+		}
+		vistas[c] = true
 	}
 }
 
 // TestPokerReparteSostieneUnaCarta: al sostener la posicion 2 se conserva esa
-// carta y las otras cuatro se reemplazan.
+// carta y el resto se reemplaza. Una carta no sostenida puede volver a salir
+// (se descartó y se barajó), pero no se puede duplicar una carta sostenida.
 func TestPokerReparteSostieneUnaCarta(t *testing.T) {
 	draws := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
 	out, err := PokerReparte("jacksorbetter", draws, []int{2})
@@ -146,29 +152,29 @@ func TestPokerReparteSostieneUnaCarta(t *testing.T) {
 	}
 	inicial, ok1 := out.Data["iniciales"].([]string)
 	finales, ok2 := out.Data["cartas"].([]string)
-	if !ok1 || !ok2 || len(inicial) != 5 || len(finales) != 5 {
-		t.Fatalf("datos inesperados: iniciales=%v cartas=%v", out.Data["iniciales"], out.Data["cartas"])
+	retencion, ok3 := out.Data["retencion"].([]bool)
+	if !ok1 || !ok2 || !ok3 || len(inicial) != 5 || len(finales) != 5 || len(retencion) != 5 {
+		t.Fatalf("datos inesperados: iniciales=%v cartas=%v retencion=%v", out.Data["iniciales"], out.Data["cartas"], out.Data["retencion"])
+	}
+	esperado := []bool{false, false, true, false, false}
+	for i, v := range esperado {
+		if retencion[i] != v {
+			t.Errorf("retencion[%d] = %v, se esperaba %v", i, retencion[i], v)
+		}
 	}
 	if inicial[2] != finales[2] {
 		t.Errorf("la carta sostenida %s cambio a %s", inicial[2], finales[2])
 	}
-	for i := 0; i < 5; i++ {
-		if i == 2 {
-			continue
-		}
-		if inicial[i] == finales[i] {
-			t.Errorf("la carta %d no se reemplazo", i)
+	vistas := map[string]int{}
+	for _, c := range finales {
+		vistas[c]++
+	}
+	for c, n := range vistas {
+		if n != 1 {
+			t.Errorf("la mano final tiene la carta %s repetida %d veces", c, n)
 		}
 	}
-	sobreviven := 0
-	for _, c := range inicial {
-		for _, f := range finales {
-			if c == f {
-				sobreviven++
-			}
-		}
-	}
-	if sobreviven != 1 {
-		t.Errorf("sobreviven %d cartas iniciales, se esperaba 1", sobreviven)
+	if vistas[inicial[2]] != 1 {
+		t.Errorf("la carta sostenida %s aparece %d veces en la final", inicial[2], vistas[inicial[2]])
 	}
 }
