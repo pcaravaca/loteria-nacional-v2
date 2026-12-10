@@ -28,7 +28,10 @@
 
 * { box-sizing: border-box; }
 
-html, body, #app { height: 100%; }
+/* min-height, no height: con height 100% el #app queda del alto del viewport
+   y el contenido que excede no genera scroll (el lobby del casino quedaba
+   truncado en el celular). */
+html, body, #app { min-height: 100vh; }
 
 body {
   margin: 0;
@@ -61,7 +64,9 @@ h1, h2, h3, h4 { font-family: var(--display); margin: 0; letter-spacing: -0.02em
   height: 100vh;
 }
 
-.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; min-width: 0; }
+.brand > div { min-width: 0; }
+.brand-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand-mark {
   width: 38px; height: 38px; border-radius: 11px;
   background: linear-gradient(135deg, var(--prim), #0aa37a);
@@ -119,6 +124,18 @@ h1, h2, h3, h4 { font-family: var(--display); margin: 0; letter-spacing: -0.02em
 .saldo-chip .valor { font-family: var(--display); font-weight: 700; color: var(--prim-2); font-size: 15px; }
 
 .content { padding: 26px; max-width: 1180px; width: 100%; margin: 0 auto; }
+
+/* ---------- modo app Android nativa ----------
+   Dentro del WebView de la app ya estan el encabezado, el saldo, el cierre de
+   sesion y las pestanas de modulos. La web se despeja: sin sidebar ni topbar de
+   escritorio, y el contenido usa todo el ancho. */
+.app-shell { --tm-sticky-top: 62px; }
+.app-shell.modo-app .topbar { height: 50px; padding: 0 16px; }
+.app-shell.modo-app .content { max-width: none; padding: 16px; }
+.app-shell.modo-app .page-head { margin-bottom: 14px; }
+.app-shell.modo-app .page-head h1 { font-size: 22px; margin-top: 2px; }
+.app-shell.modo-app .page-head p { font-size: 13px; margin-top: 4px; }
+.app-shell.modo-app { --tm-sticky-top: 50px; }
 
 /* ---------- tarjetas y grids ---------- */
 .grid { display: grid; gap: 16px; }
@@ -296,7 +313,6 @@ input, select, textarea, button { font-size: 16px; } /* evita el zoom automatico
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
-.modal.modal-lg { width: min(100%, 720px); }
 
 
 /* ---------- temas de toda la aplicacion (elegidos por el usuario) ---------- */
@@ -321,6 +337,25 @@ input, select, textarea, button { font-size: 16px; } /* evita el zoom automatico
 [data-tema-app="grafito"] {
   --bg: #0b0d10; --bg-2: #121519; --surface: #1a1f26; --surface-2: #232a33;
   --surface-3: #2e3742; --border: #3c4753; --border-soft: #272f38;
+  --prim: #94a3b8; --prim-2: #cbd5e1; --prim-dim: rgba(148, 163, 184, .14);
+  --gold: #d4a437; --gold-dim: rgba(212, 164, 55, .14);
+}
+[data-tema-app="obsidiana"] {
+  --bg: #000000; --bg-2: #050505; --surface: #0a0a0a; --surface-2: #111111;
+  --surface-3: #1a1a1a; --border: #222222; --border-soft: #1c1c1c;
+  --prim: #ffffff; --prim-2: #e2e2e2; --prim-dim: rgba(255, 255, 255, .1);
+  --gold: #d4a437; --gold-dim: rgba(212, 164, 55, .14);
+}
+[data-tema-app="cirrus"] {
+  --bg: #f1f5f9; --bg-2: #e2e8f0; --surface: #f8fafc; --surface-2: #f1f5f9;
+  --surface-3: #e2e8f0; --border: #cbd5e1; --border-soft: #cbd5e1;
+  --prim: #475569; --prim-2: #64748b; --prim-dim: rgba(100, 116, 139, .14);
+  --gold: #d4a437; --gold-dim: rgba(212, 164, 55, .14);
+  --text: #0f172a; --muted: #64748b; --faint: #94a3b8;
+}
+[data-tema-app="titanio"] {
+  --bg: #1b1b1b; --bg-2: #252525; --surface: #2e2e2e; --surface-2: #383838;
+  --surface-3: #444444; --border: #555555; --border-soft: #4a4a4a;
   --prim: #94a3b8; --prim-2: #cbd5e1; --prim-dim: rgba(148, 163, 184, .14);
   --gold: #d4a437; --gold-dim: rgba(212, 164, 55, .14);
 }
@@ -350,8 +385,16 @@ input, select, textarea, button { font-size: 16px; } /* evita el zoom automatico
 .modal h3 { font-size: 19px; margin-bottom: 4px; }
 .modal .modal-sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
 .modal-acciones { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
-/* Variante ancha para los juegos del casino (aprobada por Peter). */
-.modal.modal-lg { max-width: 720px; padding: 24px 26px; }
+/* Variante ancha para los juegos del casino (aprobada por Peter).
+   El tablero manda: el modal es lo mas grande posible sin pasarse de alto,
+   y el area de juego absorbe el espacio que dejan los controles.
+   En escritorio se ensancha hasta 1080px: con 720-840 los tres cartones del
+   bingo quedaban en torre, el tablero aplastado y una franja vacia a la derecha. */
+.modal.modal-lg { max-width: 840px; padding: 18px 20px; }
+@media (min-width: 1100px) {
+  .modal.modal-lg { width: min(100%, 1080px); max-width: 1080px; }
+}
+
 .modal-x {
   position: absolute; top: 14px; right: 14px; width: 34px; height: 34px;
   border-radius: 10px; border: 1px solid var(--border);
@@ -372,6 +415,17 @@ input, select, textarea, button { font-size: 16px; } /* evita el zoom automatico
 .modal:fullscreen .casino-modal,
 .modal:-webkit-full-screen .casino-modal {
   height: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
+}
+
+/* En pantallas chicas el modal del casino ocupa toda la altura: los tableros
+   (bingo, tetris, pinball) no entran en 100vh - 24px y terminan scrolleando
+   dentro de una caja chica, con el cartón o la mesa fuera de pantalla. */
+@media (max-width: 640px) {
+  .modal-backdrop:has(> .modal.modal-lg) { padding: 0; }
+  .modal.modal-lg {
+    width: 100%; max-width: none; max-height: 100vh; max-height: 100dvh;
+    border-radius: 0; border: 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  }
 }
 
 /* ---------- selector de numeros ---------- */
@@ -445,6 +499,10 @@ input, select, textarea, button { font-size: 16px; } /* evita el zoom automatico
     position: fixed; left: 0; top: 0; z-index: 60; transform: translateX(-100%);
     transition: transform .2s; width: 260px;
   }
+  /* El nav publico entraba en 435px con un viewport de 390: la marca no se
+     achicaba y empujaba todo fuera de pantalla. */
+  .nav-publica { flex-wrap: wrap; padding: 12px 18px; row-gap: 10px; }
+  .nav-publica .acciones { margin-left: 0; width: 100%; }
   .sidebar.abierta { transform: translateX(0); box-shadow: var(--shadow); }
   .menu-btn { display: inline-flex; }
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }

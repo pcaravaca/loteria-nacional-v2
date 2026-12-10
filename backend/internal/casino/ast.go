@@ -26,23 +26,23 @@ type AstBand struct {
 
 // AstSlot es una maquina tragamonedas del catalogo.
 type AstSlot struct {
-	Codigo          string           `json:"codigo"`
-	Nombre          string           `json:"nombre"`
-	Rodillos         int              `json:"rodillos"`
-	Filas           int              `json:"filas"`
-	Lineas          [][]int          `json:"lineas"`
-	Bonus           bool             `json:"bonus"`
-	GirosLibres     bool             `json:"giros_libres"`
-	Jackpot         bool             `json:"jackpot"`
-	BandaPorDefecto string           `json:"banda_por_defecto"`
+	Codigo          string             `json:"codigo"`
+	Nombre          string             `json:"nombre"`
+	Rodillos        int                `json:"rodillos"`
+	Filas           int                `json:"filas"`
+	Lineas          [][]int            `json:"lineas"`
+	Bonus           bool               `json:"bonus"`
+	GirosLibres     bool               `json:"giros_libres"`
+	Jackpot         bool               `json:"jackpot"`
+	BandaPorDefecto string             `json:"banda_por_defecto"`
 	Bandas          map[string]AstBand `json:"bandas"`
 }
 
 // AstPoker es una mesa de video poker del catalogo.
 type AstPoker struct {
-	Codigo      string `json:"codigo"`
-	Nombre      string `json:"nombre"`
-	Pagos       []struct {
+	Codigo string `json:"codigo"`
+	Nombre string `json:"nombre"`
+	Pagos  []struct {
 		Mano    string `json:"mano"`
 		Multipl int64  `json:"multipl"`
 	} `json:"pagos"`
@@ -317,17 +317,19 @@ func SpecsAST() []SpecJuego {
 	return out
 }
 
-// rtpPoker declara el RTP medido con la estrategia automatica del sistema.
+// rtpPoker declara el RTP medido con la estrategia automatica del sistema y un
+// reparto sin sesgo (ver sorteo_uniforme_test.go). Valores de RTP() con
+// 200.000 iteraciones por mesa.
 func rtpPoker(codigo string) float64 {
 	valores := map[string]float64{
-		"jacksorbetter": 83.0,
-		"allamerican":   83.0,
-		"tensorbetter":  88.0,
-		"acesandfaces":  83.0,
-		"eightsandaces": 83.0,
-		"twowaysroyal":  83.0,
-		"deucewild":     66.0,
-		"jokerpoker":    60.0,
+		"jacksorbetter": 78.4,
+		"allamerican":   79.6,
+		"tensorbetter":  80.7,
+		"acesandfaces":  78.8,
+		"eightsandaces": 79.8,
+		"twowaysroyal":  80.1,
+		"deucewild":     63.5,
+		"jokerpoker":    60.9,
 	}
 	if v, ok := valores[codigo]; ok {
 		return v

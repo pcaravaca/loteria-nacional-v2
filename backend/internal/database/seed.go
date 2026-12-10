@@ -51,10 +51,13 @@ func Seed(db *gorm.DB) error {
 		}
 	}
 
+	// El sorteo abierto del demo tiene que ser un sorteo real del calendario:
+	// si se inventa una fecha, el importador nunca lo puede cerrar y la apuesta
+	// del usuario queda "pendiente" para siempre.
 	abierto := models.Sorteo{
 		LoteriaID: loterias[0].ID,
-		Titulo:    "Lotería Nacional · Sorteo de la suerte",
-		Fecha:     time.Now().Add(48 * time.Hour),
+		Titulo:    "Lotería Nacional · Sorteo",
+		Fecha:     proximoDomingo(time.Now()),
 		Estado:    models.SorteoAbierto,
 	}
 	if err := db.Create(&abierto).Error; err != nil {
@@ -98,6 +101,18 @@ func Seed(db *gorm.DB) error {
 	return nil
 }
 
+// proximoDomingo devuelve el proximo domingo a las 19:00 (hora CR), el sorteo
+// real de Loteria Nacional. El seed lo usa para el sorteo abierto de demo.
+func proximoDomingo(ahora time.Time) time.Time {
+	zona := time.FixedZone("CR", -6*3600)
+	h := ahora.In(zona)
+	dias := (int(time.Sunday) - int(h.Weekday()) + 7) % 7
+	if dias == 0 {
+		dias = 7
+	}
+	return time.Date(h.Year(), h.Month(), h.Day()+dias, 19, 0, 0, 0, zona)
+}
+
 // SeedCasino crea los juegos del mini casino si faltan. Es idempotente y se
 // puede llamar en cada arranque (las tablas de casino pueden no existir en
 // bases creadas antes de esta version).
@@ -109,19 +124,19 @@ func Seed(db *gorm.DB) error {
 // seed no toca las filas, asi que el techo queda en 0 hasta que se configure.
 func SeedCasino(db *gorm.DB) error {
 	juegos := []models.CasinoGame{
-		{Codigo: models.CasinoDados, Nombre: "Dados del Sur", Descripcion: "Acerta la suma de dos dados.", MinApuesta: 200, MaxApuesta: 50000, RTP: 80.0, MaxMultipl: 27, MaxPremio: 1000000, Orden: 1, LimiteDiario: 200000, Activo: true},
+		{Codigo: models.CasinoDados, Nombre: "Dados del Sur", Descripcion: "Acerta la suma de dos dados.", MinApuesta: 200, MaxApuesta: 50000, RTP: 83.3, MaxMultipl: 27, MaxPremio: 1000000, Orden: 1, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoSlots, Nombre: "Fortuna CR", Descripcion: "Tragamonedas de 3 rodillos y 6 simbolos.", MinApuesta: 500, MaxApuesta: 50000, RTP: 94.7, MaxMultipl: 50, MaxPremio: 1000000, Orden: 2, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoRuleta, Nombre: "Rueda Fortuna", Descripcion: "Ruleta de 37 casillas: pleno o color.", MinApuesta: 500, MaxApuesta: 50000, RTP: 94.4, MaxMultipl: 35, MaxPremio: 1000000, Orden: 3, LimiteDiario: 200000, Activo: true},
-		{Codigo: models.CasinoRaspa, Nombre: "Raspa y Gana", Descripcion: "Tres casillas: si coinciden, ganaste.", MinApuesta: 200, MaxApuesta: 50000, RTP: 92.1, MaxMultipl: 18, MaxPremio: 1000000, Orden: 4, LimiteDiario: 200000, Activo: true},
-		{Codigo: models.CasinoKeno, Nombre: "Keno CR", Descripcion: "Elegi 5 numeros y salen 15.", MinApuesta: 500, MaxApuesta: 50000, RTP: 92.5, MaxMultipl: 65, MaxPremio: 1000000, Orden: 5, LimiteDiario: 200000, Activo: true},
-		{Codigo: models.CasinoBlackjack, Nombre: "21 Blackjack", Descripcion: "Pedir, plantarse o doblar contra la casa.", MinApuesta: 500, MaxApuesta: 50000, RTP: 99.4, MaxMultipl: 3, MaxPremio: 1000000, Orden: 6, LimiteDiario: 200000, Activo: true},
+		{Codigo: models.CasinoRaspa, Nombre: "Raspa y Gana", Descripcion: "Raspá el ticket con el dedo: tres iguales x3 y cualquier par x2.", MinApuesta: 200, MaxApuesta: 50000, RTP: 91.67, MaxMultipl: 3, MaxPremio: 1000000, Orden: 4, LimiteDiario: 200000, Activo: true},
+		{Codigo: models.CasinoKeno, Nombre: "Keno CR", Descripcion: "Elegi 5 numeros y salen 15.", MinApuesta: 500, MaxApuesta: 50000, RTP: 89.0, MaxMultipl: 65, MaxPremio: 1000000, Orden: 5, LimiteDiario: 200000, Activo: true},
+		{Codigo: models.CasinoBlackjack, Nombre: "21 Blackjack", Descripcion: "Pedir, plantarse, doblar o dividir dos cartas iguales contra la casa.", MinApuesta: 500, MaxApuesta: 50000, RTP: 99.4, MaxMultipl: 3, MaxPremio: 1000000, Orden: 6, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoCascada, Nombre: "Cascada Fortuna", Descripcion: "La bola rebota por los pinchos hasta una casilla con premio.", MinApuesta: 200, MaxApuesta: 50000, RTP: 96.5, MaxMultipl: 10, MaxPremio: 1000000, Orden: 7, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoHilo, Nombre: "Mayor o Menor", Descripcion: "Adivina si la proxima carta es mas alta o mas baja. Si empata, perdes.", MinApuesta: 200, MaxApuesta: 50000, RTP: 92.3, MaxMultipl: 2, MaxPremio: 1000000, Orden: 8, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoAlto, Nombre: "Bajo o Sobre", Descripcion: "Elegi el tope y acerta si el dado del 1 al 100 cae abajo o arriba.", MinApuesta: 200, MaxApuesta: 50000, RTP: 95.0, MaxMultipl: 48, MaxPremio: 1000000, Orden: 9, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoFortuna, Nombre: "Fortuna Rápida", Descripcion: "La aguja gira hasta detenerse en un multiplicador.", MinApuesta: 200, MaxApuesta: 50000, RTP: 95.0, MaxMultipl: 5, MaxPremio: 1000000, Orden: 10, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoMoneda, Nombre: "Cara o Sello", Descripcion: "Elegí el lado de la moneda: acertarte duplica.", MinApuesta: 200, MaxApuesta: 50000, RTP: 99.0, MaxMultipl: 2, MaxPremio: 1000000, Orden: 11, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoSuertudo, Nombre: "Número de la Suerte", Descripcion: "Elegí un número del 00 al 99: si sale, pagás x75.", MinApuesta: 200, MaxApuesta: 50000, RTP: 75.0, MaxMultipl: 75, MaxPremio: 1000000, Orden: 12, LimiteDiario: 200000, Activo: true},
-		{Codigo: models.CasinoParley, Nombre: "Parley de 2", Descripcion: "Marcá 2 números de 20 y ganá si salen en las 4 bolillas.", MinApuesta: 200, MaxApuesta: 50000, RTP: 91.0, MaxMultipl: 18, MaxPremio: 1000000, Orden: 13, LimiteDiario: 200000, Activo: true},
+		{Codigo: models.CasinoParley, Nombre: "Parley de 2", Descripcion: "Marcá 2 números de 20 y ganá si salen en las 4 bolillas.", MinApuesta: 200, MaxApuesta: 50000, RTP: 90.9, MaxMultipl: 18, MaxPremio: 1000000, Orden: 13, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoBaccarat, Nombre: "Baccarat", Descripcion: "Jugador, banca o empate: el empate paga x8 y la banca cobra 5% de comisión.", MinApuesta: 500, MaxApuesta: 50000, RTP: 98.7, MaxMultipl: 8, MaxPremio: 1000000, Orden: 14, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoBingo, Nombre: "Bingo 75", Descripcion: "Cantá bolillas y armá línea, dos líneas o cartón lleno. 1 a 4 cartones.", MinApuesta: 500, MaxApuesta: 50000, RTP: 88.5, MaxMultipl: 25, MaxPremio: 1000000, Orden: 15, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoBingo90, Nombre: "Bingo 90", Descripcion: "Ticket 3x9 de 90 bolillas: 1 línea x2, 2 líneas x5 y cartón lleno x40. 1 a 4 cartones.", MinApuesta: 500, MaxApuesta: 50000, RTP: 83.0, MaxMultipl: 40, MaxPremio: 1000000, Orden: 40, LimiteDiario: 200000, Activo: true},
@@ -133,6 +148,10 @@ func SeedCasino(db *gorm.DB) error {
 		{Codigo: models.CasinoAjedrez, Nombre: "Ajedrez Relámpago", Descripcion: "Encontrá el mate en una entre cuatro jugadas: si acertás, cobrás x3.5.", MinApuesta: 200, MaxApuesta: 50000, RTP: 86.59, RTPCasual: 86.59, MaxMultipl: 4, MaxPremio: 1000000, Orden: 51, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoBackgammon, Nombre: "Backgammon", Descripcion: "Carrera de tres fichas con dados dobles: sacá todas antes que la casa.", MinApuesta: 200, MaxApuesta: 50000, RTP: 89.21, RTPCasual: 19.17, MaxMultipl: 2, MaxPremio: 1000000, Orden: 52, LimiteDiario: 200000, Activo: true},
 		{Codigo: models.CasinoTetris, Nombre: "Tetris por Líneas", Descripcion: "Colocá las 8 piezas y cobrá según las líneas que completés.", MinApuesta: 200, MaxApuesta: 50000, RTP: 82.95, RTPCasual: 4.51, MaxMultipl: 3, MaxPremio: 1000000, Orden: 53, LimiteDiario: 200000, Activo: true},
+		{Codigo: models.CasinoPinballNeon, Nombre: "Pinball Neón", Descripcion: "Mesa de neón con paletas reales: lanzá la bola, atrapalá los bumpers y los puntos abren el tramo.", MinApuesta: 200, MaxApuesta: 50000, RTP: casino.PinballRTPHabil(), RTPCasual: casino.PinballRTPCasual(), MaxMultipl: 7, MaxPremio: 1000000, Orden: 54, LimiteDiario: 200000, Activo: true},
+		{Codigo: models.CasinoPinballClasico, Nombre: "Pinball Clásico", Descripcion: "La mesa de siempre, con madera y metal: paletas reales y tres bolas por jugada.", MinApuesta: 200, MaxApuesta: 50000, RTP: casino.PinballRTPHabil(), RTPCasual: casino.PinballRTPCasual(), MaxMultipl: 7, MaxPremio: 1000000, Orden: 55, LimiteDiario: 200000, Activo: true},
+		{Codigo: models.CasinoPlinkoPremium, Nombre: "Pinball Premium", Descripcion: "Mesa premium: el mismo motor de paletas con arte esmeralda y tres bolas por jugada.", MinApuesta: 200, MaxApuesta: 50000, RTP: casino.PinballRTPHabil(), RTPCasual: casino.PinballRTPCasual(), MaxMultipl: 7, MaxPremio: 1000000, Orden: 57, LimiteDiario: 200000, Activo: true},
+		{Codigo: models.CasinoMinaDeOro, Nombre: "Mina de Oro", Descripcion: "Bajá por la mina destapando oro: tres minas por fila y cada fila superada sube el multiplicador.", MinApuesta: 200, MaxApuesta: 50000, RTP: 85.0, MaxMultipl: 3, MaxPremio: 1000000, Orden: 56, LimiteDiario: 200000, Activo: true},
 	}
 	// Catalogo AST Casino: tragamonedas y video poker. Sin techo de premio
 	// (MaxPremio 0) porque la volatilidad de las lineas hace que el techo recorte
@@ -157,6 +176,19 @@ func SeedCasino(db *gorm.DB) error {
 	for i := range juegos {
 		var existente models.CasinoGame
 		if err := db.Where("codigo = ?", juegos[i].Codigo).First(&existente).Error; err == nil {
+			// El catalogo es dueno de nombre, descripcion y orden; el operador
+			// duena de limites, techos y RTP. Sin este update, una base ya
+			// sembrada jamas recibia los nombres corregidos del catalogo (ej.
+			// "Acesandfaces" en vez de "Aces and Faces").
+			if err := db.Model(&models.CasinoGame{}).
+				Where("codigo = ?", juegos[i].Codigo).
+				Updates(map[string]any{
+					"nombre":      juegos[i].Nombre,
+					"descripcion": juegos[i].Descripcion,
+					"orden":       juegos[i].Orden,
+				}).Error; err != nil {
+				return err
+			}
 			continue
 		}
 		// Select("*") para que GORM no omita los campos con valor cero que

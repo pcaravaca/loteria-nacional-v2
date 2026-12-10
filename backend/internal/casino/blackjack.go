@@ -82,6 +82,10 @@ func ValorBlackjack(mano []int) (valor int, soft bool, pasado bool) {
 	return total, ases > 0, total > 21
 }
 
+// BlackjackMismaValor indica si dos cartas se pueden dividir: mismo valor
+// (un 10 y una J también, que es como se divide en la practica).
+func BlackjackMismaValor(a, b int) bool { return blackjackValorCarta(a) == blackjackValorCarta(b) }
+
 func BlackjackNatural(mano []int) bool {
 	if len(mano) != 2 {
 		return false
@@ -126,7 +130,7 @@ func BlackjackResultado(jugador, crupier []int, apostado int64) (string, int64, 
 }
 
 // Palo y Figura se exponen para dibujar las cartas en el cliente.
-func PaloCarta(i int) string { return blackjackPalo(i) }
+func PaloCarta(i int) string   { return blackjackPalo(i) }
 func FiguraCarta(i int) string { return blackjackFigura(i) }
 
 // Rendirse (surrender): solo con la mano inicial de dos cartas, antes de pedir.

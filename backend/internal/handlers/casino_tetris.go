@@ -95,6 +95,10 @@ func (h *CasinoHandler) TetrisStart(c *gin.Context) {
 	}
 	var actualizado models.User
 	_ = h.db.First(&actualizado, user.ID)
+	RegistrarAccionJugador(h.db, c, user.ID, "tetris_start", "tetris_ronda",
+		strconv.FormatUint(uint64(ronda.ID), 10),
+		"monto="+strconv.FormatInt(ronda.Monto, 10))
+
 	c.JSON(http.StatusCreated, tetrisResumen(ronda, actualizado.Saldo))
 }
 
@@ -191,6 +195,12 @@ func (h *CasinoHandler) TetrisVerificar(c *gin.Context) {
 		lineas == ronda.Lineas &&
 		tetrisIgualar(tab, ronda.Tablero) &&
 		ronda.Premio == casino.TetrisPremio(ronda.Monto, lineas)
+
+	RegistrarAccionJugador(h.db, c, user.ID, "tetris_cerrar", "tetris_ronda",
+		strconv.FormatUint(uint64(ronda.ID), 10),
+		"monto="+strconv.FormatInt(ronda.Monto, 10)+" lineas="+strconv.Itoa(lineas)+
+			" premio="+strconv.FormatInt(ronda.Premio, 10)+" verificado="+strconv.FormatBool(verificado))
+
 	c.JSON(http.StatusOK, gin.H{
 		"ronda_id":         ronda.ID,
 		"monto":            ronda.Monto,

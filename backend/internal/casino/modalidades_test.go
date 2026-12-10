@@ -1,6 +1,7 @@
 package casino
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -394,7 +395,7 @@ func TestCascadaModalidades(t *testing.T) {
 // TestDrawsModalidades verifica que el juego pida draws suficientes para la
 // modalidad mas larga.
 func TestDrawsModalidades(t *testing.T) {
-	esperado := map[string]int{"ruleta": 1, "keno": 24, "raspa": 3, "baccarat": 6, "alto": 2, "hilo": 3, "cascada": 12}
+	esperado := map[string]int{"ruleta": 1, "keno": 40, "raspa": 3, "baccarat": 6, "alto": 2, "hilo": 3, "cascada": 12, "parley": 12}
 	for codigo, n := range esperado {
 		if Draws(codigo) != n {
 			t.Errorf("%s: Draws() = %d, queria %d", codigo, Draws(codigo), n)
@@ -452,6 +453,36 @@ func TestMultMaximoModalidades(t *testing.T) {
 	}
 }
 
+// TestModalidadesExponenMultMax: el catalogo que consume el frontend trae el
+// mayor multiplicador de cada modalidad, que es lo que usa el encabezado del
+// modal (el hilo en racha paga x6, no el x2 del catalogo).
+func TestModalidadesExponenMultMax(t *testing.T) {
+	for _, codigo := range juegosConModalidades() {
+		for _, m := range Modalidades(codigo) {
+			if m.MultMax != MultMaximoModalidad(codigo, m.Codigo) {
+				t.Errorf("%s/%s: MultMax = %d, queria %d", codigo, m.Codigo, m.MultMax, MultMaximoModalidad(codigo, m.Codigo))
+			}
+		}
+	}
+	casos := []struct {
+		juego     string
+		modalidad string
+		want      int64
+	}{
+		{"hilo", "clasico", 2},
+		{"hilo", "racha", 6},
+		{"alto", "racha", 4},
+		{"ruleta", "europea", 35},
+		{"ruleta", "rapida", 8},
+		{"cascada", "rapida", 4},
+	}
+	for _, c := range casos {
+		if got := MultMaximoModalidad(c.juego, c.modalidad); got != c.want {
+			t.Errorf("%s/%s: %d, queria %d", c.juego, c.modalidad, got, c.want)
+		}
+	}
+}
+
 // TestRTPModalidades fija el retorno medido de cada modalidad. Los valores de
 // las modalidades nuevas se mantienen dentro de la banda del proyecto; las
 // classicas quedan exactamente como estaban.
@@ -461,9 +492,11 @@ func TestRTPModalidades(t *testing.T) {
 		modalidad string
 		rtp       float64
 	}{
-		// Modalidades clasicas: mismo RTP que antes de agregar modalidades.
+		// Modalidades clasicas. Keno clasico bajo de 92,53 a 64,68 cuando se
+		// corrigio el reparto (ver sorteo_uniforme_test.go): la medicion
+		// anterior usaba los numeros 1-2-3-4-5, que el probing favorecia.
 		{"ruleta", "europea", 94.40},
-		{"keno", "clasico", 92.53},
+		{"keno", "clasico", 89.0},
 		{"raspa", "clasica", 92.09},
 		{"baccarat", "estandar", 98.70},
 		{"alto", "clasico", 95.97},
@@ -471,7 +504,7 @@ func TestRTPModalidades(t *testing.T) {
 		{"cascada", "clasica", 96.90},
 		// Modalidades nuevas.
 		{"ruleta", "rapida", 80.08},
-		{"keno", "relampago", 86.66},
+		{"keno", "relampago", 83.83},
 		{"raspa", "expres", 87.63},
 		{"baccarat", "sin-comision", 86.02},
 		{"alto", "racha", 92.04},
@@ -514,4 +547,33 @@ func TestRTPModalidadesDentroDeBanda(t *testing.T) {
 		t.Errorf("RTP global de las modalidades nuevas: %.2f, fuera de 78-92", promedio)
 	}
 	t.Logf("RTP global de las modalidades nuevas: %.2f%%", promedio)
+}
+
+// TestPagosModalidadCoincidenConElMotor: la tabla de pagos que muestra el modal
+// (modalidades.go) tiene que reflejar lo que paga el motor (games.go). Cuando
+// quedaron desalineadas, keno seguia mostrando 3 x3 / 4 x8 y alto se habia
+// dejado dos topes afuera.
+func TestPagosModalidadCoincidenConElMotor(t *testing.T) {
+	mults := func(codigo, mod string) map[string]int64 {
+		out := map[string]int64{}
+		for _, p := range DataModalidad(codigo, mod)["pagos"].([]PagoModalidad) {
+			var n int64
+			fmt.Sscanf(p.Mult, "x%d", &n)
+			out[p.Etiqueta] = n
+		}
+		return out
+	}
+
+	for tope, mult := range altoTopes {
+		etiqueta := fmt.Sprintf("%d%%", tope)
+		if got := mults("alto", "clasico")[etiqueta]; got != mult {
+			t.Errorf("alto %s: el modal dice x%d, el motor paga x%d", etiqueta, got, mult)
+		}
+	}
+	for aciertos, mult := range kenoCfgs["clasico"].Tabla {
+		etiqueta := fmt.Sprintf("%d aciertos", aciertos)
+		if got := mults("keno", "clasico")[etiqueta]; got != mult {
+			t.Errorf("keno %s: el modal dice x%d, el motor paga x%d", etiqueta, got, mult)
+		}
+	}
 }

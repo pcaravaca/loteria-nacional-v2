@@ -29,6 +29,8 @@ import DominoGame from './juegos/DominoGame.vue'
 import AjedrezGame from './juegos/AjedrezGame.vue'
 import BackgammonGame from './juegos/BackgammonGame.vue'
 import TetrisGame from './juegos/TetrisGame.vue'
+import PinballGame from './juegos/PinballGame.vue'
+import MinaGame from './juegos/MinaGame.vue'
 import { modalidadCompartida } from './juegos/modalidades'
 
 const props = defineProps<{ juego: CasinoGame; clientSeed: string }>()
@@ -288,13 +290,16 @@ const guias: Partial<Record<string, Guia>> = {
   },
   ajedrez: {
     pasos: [
-      { t: 'Mirá el tablero', d: 'Es una posición real de mate en una: las blancas juegan primero.' },
-      { t: 'Elegí el mate', d: 'Cuatro jugadas legales: solo una da jaque mate.' },
-      { t: 'Cobrar', d: 'Si acertás, la casa paga x3.5.' },
+      { t: 'Elegí la modalidad', d: 'Mate en una: encontrá el mate entre cuatro jugadas. Partida completa: jugás una partida real contra el motor de la casa.' },
+      { t: 'Mate en una', d: 'Las blancas juegan primero y solo una de las cuatro jugadas da jaque mate.' },
+      { t: 'Partida completa', d: 'Salís de la posición inicial con blancas o negras; tocá una pieza y después el destino. Gana quien da mate.' },
+      { t: 'Cobrar', d: 'Mate acertado x3.5. En partida completa, ganás x1.7 y las tablas devuelven lo apostado.' },
     ],
     premios: [
-      { etq: 'Mate acertado', mult: 'x3.5' },
-      { etq: 'Jugada incorrecta', mult: 'x0' },
+      { etq: 'Mate en una acertado', mult: 'x3.5' },
+      { etq: 'Partida ganada', mult: 'x1.7' },
+      { etq: 'Partida empatada', mult: 'x1 (devuelve)' },
+      { etq: 'Jugada incorrecta o derrota', mult: 'x0' },
     ],
   },
   backgammon: {
@@ -321,6 +326,57 @@ const guias: Partial<Record<string, Guia>> = {
       { etq: '7 líneas', mult: 'x2.05' }, { etq: '8 o más', mult: 'x2.35' },
     ],
   },
+  'pinball-neon': {
+    pasos: [
+      { t: 'Definí el monto', d: 'Mínimo según el juego.' },
+      { t: 'Lanzá la bola', d: 'Mantené el impulsor para cargar y soltá: cuanta más carga, más lejos llega la bola.' },
+      { t: 'Usá las paletas', d: 'Flechas o Z/M, o los botones en pantalla. Son 3 bolas por jugada.' },
+      { t: 'Cobrar', d: 'Los puntos de bumpers y slingshots definen el tramo del multiplicador.' },
+    ],
+    premios: [
+      { etq: '900 puntos', mult: 'x1' }, { etq: '1500 puntos', mult: 'x2' },
+      { etq: '2400 puntos', mult: 'x3' }, { etq: '3600 puntos', mult: 'x5' },
+      { etq: '5000 puntos', mult: 'x7' },
+    ],
+  },
+  'pinball-clasico': {
+    pasos: [
+      { t: 'Definí el monto', d: 'Mínimo según el juego.' },
+      { t: 'Lanzá la bola', d: 'Mantené el impulsor para cargar y soltá: cuanta más carga, más lejos llega la bola.' },
+      { t: 'Usá las paletas', d: 'Flechas o Z/M, o los botones en pantalla. Son 3 bolas por jugada.' },
+      { t: 'Cobrar', d: 'Los puntos de bumpers y slingshots definen el tramo del multiplicador.' },
+    ],
+    premios: [
+      { etq: '900 puntos', mult: 'x1' }, { etq: '1500 puntos', mult: 'x2' },
+      { etq: '2400 puntos', mult: 'x3' }, { etq: '3600 puntos', mult: 'x5' },
+      { etq: '5000 puntos', mult: 'x7' },
+    ],
+  },
+  'plinko-premium': {
+    pasos: [
+      { t: 'Definí el monto', d: 'Mínimo según el juego.' },
+      { t: 'Lanzá la bola', d: 'Mantené el impulsor para cargar y soltá: cuanta más carga, más lejos llega la bola.' },
+      { t: 'Usá las paletas', d: 'Flechas o Z/M, o los botones en pantalla. Son 3 bolas por jugada.' },
+      { t: 'Cobrar', d: 'Los puntos de bumpers y slingshots definen el tramo del multiplicador.' },
+    ],
+    premios: [
+      { etq: '900 puntos', mult: 'x1' }, { etq: '1500 puntos', mult: 'x2' },
+      { etq: '2400 puntos', mult: 'x3' }, { etq: '3600 puntos', mult: 'x5' },
+      { etq: '5000 puntos', mult: 'x7' },
+    ],
+  },
+  'mina-de-oro': {
+    pasos: [
+      { t: 'Elegí la profundidad', d: 'Suave: 4 filas. Media: 5. Fuerte: 6 y el premio más alto.' },
+      { t: 'Entrá a la mina', d: 'El camino baja una columna por fila; tres minas esperan en cada una.' },
+      { t: 'Cobrar', d: 'Cada fila superada sube el multiplicador. Si pisás una mina, perdés todo.' },
+    ],
+    premios: [
+      { etq: 'Suave (4 filas)', mult: 'hasta x8' },
+      { etq: 'Media (5 filas)', mult: 'hasta x10' },
+      { etq: 'Fuerte (6 filas)', mult: 'hasta x18' },
+    ],
+  },
 }
 
 // Guías genéricas para el catalogo AST (slots y video poker).
@@ -340,6 +396,9 @@ const guiaAstPoker: Guia = {
   ],
   premios: [],
 }
+
+const esPinball = (codigo: string) =>
+  codigo === 'pinball-neon' || codigo === 'pinball-clasico' || codigo === 'plinko-premium'
 
 const guia = computed<Guia | undefined>(() => {
   const codigo = props.juego.codigo as CodigoJuego
@@ -399,7 +458,7 @@ function repetir() {
 </script>
 
 <template>
-  <Modal :titulo="juego.nombre" :sub="juego.descripcion" ancho="lg" mostrar-cerrar @cerrar="emit('cerrar')">
+  <Modal :titulo="''" ancho="lg" mostrar-cerrar @cerrar="emit('cerrar')">
     <div class="casino-modal" :data-tema="auth.temaCasino" :style="{ zoom: zoom / 100 }">
       <div class="tema-marquesina">
         <b>{{ juego.nombre }}</b>
@@ -529,6 +588,7 @@ function repetir() {
         v-else-if="esSlotAst"
         :codigo="juego.codigo"
         :resultado="respuesta?.resultado ?? null"
+        :multiplicador="respuesta?.multiplicador ?? 0"
         :premio="respuesta?.premio ?? 0"
         :cargando="cargando"
         :ronda-key="rondaKey"
@@ -559,6 +619,24 @@ function repetir() {
         v-else-if="juego.codigo === 'tetris'"
         :monto="monto"
         :client-seed="clientSeed"
+      />
+      <MinaGame
+        v-else-if="juego.codigo === 'mina-de-oro'"
+        :codigo="juego.codigo"
+        :resultado="respuesta?.resultado ?? null"
+        :multiplicador="respuesta?.multiplicador ?? 0"
+        :premio="respuesta?.premio ?? 0"
+        :cargando="cargando"
+        @jugar="jugar"
+      />
+      <PinballGame
+        v-else-if="esPinball(juego.codigo)"
+        :codigo="juego.codigo"
+        :resultado="respuesta?.resultado ?? null"
+        :multiplicador="respuesta?.multiplicador ?? 0"
+        :premio="respuesta?.premio ?? 0"
+        :cargando="cargando"
+        @jugar="jugar"
       />
       </div>
 
@@ -615,8 +693,28 @@ function repetir() {
 .monto strong { font-size: 17px; }
 
 .casino-modal { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%; }
+
+/* En pantallas chicas el tablero manda: se saca el arte decorativo y se compactan
+   los controles para que el cartón o la mesa queden visibles sin scrollear. */
+
 .casino-modal > div { min-width: 0; }
 .rapidos { flex-wrap: wrap; }
+/* Controles compactos: cuanto menos ocupen, mas lugar tiene el tablero. */
+.tema-marquesina { padding: 7px 12px; font-size: 12px; letter-spacing: .14em; gap: 8px; }
+.apuesta { gap: 8px; }
+.step { width: 36px; height: 36px; font-size: 16px; }
+.monto { padding: 6px; }
+.monto strong { font-size: 18px; }
+.rapidos { gap: 6px; }
+.rapidos .chip { padding: 5px 9px; font-size: 11.5px; }
+.saldo { font-size: 11.5px; }
+/* La arena es el area predominante: crece con el espacio libre del modal. */
+.tema-arena {
+  flex: 1 1 auto;
+  min-height: 340px;
+  display: flex;
+  flex-direction: column;
+}
 .zoom-ctl { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .zoom-ctl button {
   border: 1px solid var(--tm-reel-border); background: rgba(255,255,255,.06);
@@ -680,4 +778,65 @@ function repetir() {
 .acciones-resultado { display: flex; gap: 10px; justify-content: flex-end; }
 .nota { font-size: 11px; color: var(--faint); text-align: center; }
 .hash { font-family: ui-monospace, monospace; }
+
+@media (max-width: 640px) {
+  .casino-modal { gap: 6px; }
+  /* El encabezado (titulo/sub) se saca: la marquesina ya identifica el juego y
+     el carton necesita esos ~120 px. */
+  .tema-marquesina {
+    padding: 5px 10px; font-size: 10.5px; letter-spacing: .08em;
+    gap: 6px; row-gap: 3px; border-radius: 10px; flex-wrap: nowrap;
+  }
+  .tema-marquesina > b { font-size: 11px; }
+  .tema-marquesina > span { display: none; }
+  .zoom-ctl button { padding: 1px 6px; font-size: 11px; }
+  .zoom-ctl .zoom-val { min-width: 38px; }
+  .btn-pantalla { width: 27px; height: 24px; }
+  .apuesta { gap: 6px; }
+  .step { width: 30px; height: 30px; font-size: 14px; }
+  .monto { padding: 4px 6px; }
+  .monto strong { font-size: 16px; }
+  .rapidos { gap: 5px; }
+  .rapidos .chip { padding: 4px 7px; font-size: 10.5px; }
+  .saldo { font-size: 11px; }
+  .hero { display: none; }
+  /* En el telefono la guia y la nota ya no caben: el carton y el tablero
+     mandan. La guia sigue disponible en pantallas grandes. */
+  .guia-detalle, .nota { display: none; }
+}
+
+/* Tablet y PC chica: el modal base solo se compacta en <=640 px; aca baja la
+   marquesina, la apuesta y los montos rapidos para que el tablero gane lugar. */
+@media (min-width: 641px) and (max-width: 1100px) {
+  .casino-modal { gap: 8px; }
+  .tema-marquesina { padding: 6px 12px; font-size: 11.5px; letter-spacing: .08em; }
+  .apuesta { gap: 8px; }
+  .monto { padding: 6px; }
+  .rapidos { gap: 6px; }
+  .rapidos .chip { padding: 5px 9px; font-size: 11.5px; }
+}
+
+/* Pantallas bajas (portatil chico): achicar tambien el tablero del juego. */
+@media (max-height: 820px) {
+  .guia-detalle { display: none; }
+  .nota { display: none; }
+}
+
+/* Celular en horizontal: el alto escasea (390-420 px) y sobra ancho. Se
+   compacta la marquesina, la apuesta y los montos rapidos para dejarle lugar
+   al tablero; el bingo adentro ordena carton y tablero en columnas. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .casino-modal { gap: 5px; }
+  .tema-marquesina { padding: 4px 10px; font-size: 10.5px; letter-spacing: .06em; }
+  .zoom-ctl button { padding: 0 5px; font-size: 10.5px; }
+  .zoom-ctl .zoom-val { min-width: 32px; }
+  .btn-pantalla { width: 24px; height: 22px; }
+  .apuesta { gap: 5px; }
+  .step { width: 26px; height: 26px; font-size: 13px; }
+  .monto { padding: 4px 6px; }
+  .monto strong { font-size: 14px; }
+  .rapidos { gap: 5px; }
+  .rapidos .chip { padding: 3px 7px; font-size: 10.5px; }
+  .guia-detalle, .nota { display: none; }
+}
 </style>

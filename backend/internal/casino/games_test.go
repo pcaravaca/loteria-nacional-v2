@@ -51,12 +51,12 @@ func TestMultiplicadorMaximoBlackjack(t *testing.T) {
 // carta y las validaciones de la apuesta.
 func TestBaccarat(t *testing.T) {
 	casos := []struct {
-		nombre     string
-		draws      []int
-		tipo       string
-		esperado   int64
-		resultado  string
-		wantErr    bool
+		nombre    string
+		draws     []int
+		tipo      string
+		esperado  int64
+		resultado string
+		wantErr   bool
 	}{
 		{"natural gana jugador", []int{4, 5, 4, 4}, "jugador", 2, "jugador", false},
 		{"natural banca", []int{3, 4, 4, 4}, "banca", 2, "banca", false},
@@ -143,5 +143,15 @@ func TestSorteoDeterminista(t *testing.T) {
 	}
 	if iguales {
 		t.Fatal("semillas distintas produjeron el mismo sorteo")
+	}
+}
+
+// TestDadosMotorCoincideConLaTabla: paramsRTP juega siempre a la suma 7, que
+// sale 6 de 36 veces y paga x5 -> 83,33 %. Este test fija el techo que el
+// catalogo puede prometer: el RTP declarado de Dados del Sur no puede pasarse
+// de lo que la tabla paga (antes declaba 88 %, imposible).
+func TestDadosMotorCoincideConLaTabla(t *testing.T) {
+	if got := RTP("dados", 100000); got < 81.8 || got > 84.8 {
+		t.Errorf("RTP(dados) = %.2f, la tabla dice 83,33 (el declarado no puede pasarse)", got)
 	}
 }

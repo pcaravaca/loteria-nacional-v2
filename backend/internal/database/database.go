@@ -57,6 +57,7 @@ func Open(cfg *config.Config) (*gorm.DB, error) {
 		&models.GemasRonda{},
 		&models.DominoRonda{},
 		&models.AjedrezRonda{},
+		&models.AjedrezPartida{},
 		&models.BackgammonRonda{},
 		&models.TetrisRonda{},
 		&models.PokerMano{},
@@ -68,7 +69,7 @@ func Open(cfg *config.Config) (*gorm.DB, error) {
 		&models.GrupoJugadores{},
 		&models.JugadorGrupo{},
 		&models.AccesoContenido{},
-		&models.SolicitudCajero{},
+		&models.AlertaCS{},
 	); err != nil {
 		return nil, fmt.Errorf("automigrate: %w", err)
 	}

@@ -24,14 +24,15 @@ import (
 // Fuentes del historial. El cliente manda `source` al verificar para no
 // depender de que los ids de las tablas no se pisen entre si.
 const (
-	FuenteCasino     = "casino"
-	FuenteBingo      = "bingo"
-	FuenteGemas      = "gemas"
-	FuenteBlackjack  = "blackjack"
-	FuenteDomino     = "domino"
-	FuenteAjedrez    = "ajedrez"
-	FuenteBackgammon = "backgammon"
-	FuenteTetris     = "tetris"
+	FuenteCasino         = "casino"
+	FuenteBingo          = "bingo"
+	FuenteGemas          = "gemas"
+	FuenteBlackjack      = "blackjack"
+	FuenteDomino         = "domino"
+	FuenteAjedrez        = "ajedrez"
+	FuenteAjedrezPartida = "ajedrez_partida"
+	FuenteBackgammon     = "backgammon"
+	FuenteTetris         = "tetris"
 )
 
 // RondaHistorial es la fila comun del historial. Mantiene los campos que ya
@@ -78,6 +79,8 @@ type Verificacion struct {
 	Nonce          int64     `json:"nonce"`
 	Sorteo         any       `json:"sorteo,omitempty"`
 	Resultado      any       `json:"resultado,omitempty"`
+	Reproducido    any       `json:"reproducido,omitempty"`
+	Traza          any       `json:"traza,omitempty"`
 	Verificado     bool      `json:"verificado"`
 	CreatedAt      time.Time `json:"created_at,omitempty"`
 }
@@ -280,6 +283,34 @@ func (h *CasinoHandler) historialRondas(userID uint, limite int) []RondaHistoria
 		}
 	}
 
+	var partidas []models.AjedrezPartida
+	if err := h.db.Where("user_id = ?", userID).
+		Order("created_at desc").Limit(limite).Find(&partidas).Error; err == nil {
+		for _, p := range partidas {
+			filas = append(filas, RondaHistorial{
+				ID:             p.ID,
+				Source:         FuenteAjedrezPartida,
+				Game:           models.CasinoAjedrez,
+				Nombre:         nombres[models.CasinoAjedrez],
+				Monto:          p.Monto,
+				Multiplicador:  p.Multiplicador,
+				Premio:         p.Premio,
+				Estado:         p.Estado,
+				ClientSeed:     p.ClientSeed,
+				ServerSeedHash: p.ServerSeedHash,
+				Nonce:          p.Nonce,
+				Resultado: gin.H{
+					"fen":       p.FEN,
+					"color":     p.ColorJugador,
+					"resultado": p.Resultado,
+					"motivo":    p.Motivo,
+					"jugadas":   len(p.Jugadas),
+				},
+				CreatedAt: p.CreatedAt,
+			})
+		}
+	}
+
 	var backgammons []models.BackgammonRonda
 	if err := h.db.Where("user_id = ?", userID).
 		Order("created_at desc").Limit(limite).Find(&backgammons).Error; err == nil {
@@ -342,6 +373,28 @@ func (h *CasinoHandler) historialRondas(userID uint, limite int) []RondaHistoria
 	return filas
 }
 
+// totalHistorial cuenta las jugadas del usuario en todas las fuentes del
+// historial unificado. Se usa para la paginacion: el corte de la pagina se
+// hace sobre el resultado mezclado, no por fuente.
+func (h *CasinoHandler) totalHistorial(userID uint) int64 {
+	var total int64
+	fuentes := []any{
+		&models.CasinoRound{},
+		&models.BingoRonda{},
+		&models.GemasRonda{},
+		&models.BlackjackMano{},
+		&models.DominoRonda{},
+		&models.AjedrezRonda{},
+		&models.AjedrezPartida{},
+		&models.BackgammonRonda{},
+		&models.TetrisRonda{},
+	}
+	for _, f := range fuentes {
+		total += contarPorUsuario(h.db, f, userID)
+	}
+	return total
+}
+
 // Verify es el endpoint unificado de verificacion. Acepta `?source=casino`,
 // `?source=bingo` o `?source=gemas`; sin `source` busca la ronda en las tres
 // fuentes (casero para el cliente viejo).
@@ -357,7 +410,7 @@ func (h *CasinoHandler) Verify(c *gin.Context) {
 	case "":
 		for _, f := range []string{
 			FuenteCasino, FuenteBingo, FuenteGemas, FuenteBlackjack,
-			FuenteDomino, FuenteAjedrez, FuenteBackgammon, FuenteTetris,
+			FuenteDomino, FuenteAjedrez, FuenteAjedrezPartida, FuenteBackgammon, FuenteTetris,
 		} {
 			if h.verificarFuente(c, userID, id, f) {
 				return
@@ -365,7 +418,7 @@ func (h *CasinoHandler) Verify(c *gin.Context) {
 		}
 		c.JSON(http.StatusNotFound, gin.H{"error": "ronda no encontrada"})
 	case FuenteCasino, FuenteBingo, FuenteGemas, FuenteBlackjack,
-		FuenteDomino, FuenteAjedrez, FuenteBackgammon, FuenteTetris:
+		FuenteDomino, FuenteAjedrez, FuenteAjedrezPartida, FuenteBackgammon, FuenteTetris:
 		if !h.verificarFuente(c, userID, id, fuente) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "ronda no encontrada"})
 		}
@@ -391,6 +444,8 @@ func (h *CasinoHandler) verificarFuente(c *gin.Context, userID uint, id uint64, 
 		return h.verificarDomino(c, userID, id)
 	case FuenteAjedrez:
 		return h.verificarAjedrez(c, userID, id)
+	case FuenteAjedrezPartida:
+		return h.verificarAjedrezPartida(c, userID, id)
 	case FuenteBackgammon:
 		return h.verificarBackgammon(c, userID, id)
 	case FuenteTetris:
@@ -411,7 +466,7 @@ func (h *CasinoHandler) verificarCasino(c *gin.Context, userID uint, id uint64) 
 	}
 
 	draws := casino.Sortear(user.CasinoSeed, ronda.ClientSeed, ronda.Nonce, casino.Draws(ronda.GameCodigo), 1<<31-1)
-	c.JSON(http.StatusOK, Verificacion{
+	resp := Verificacion{
 		RondaID:        ronda.ID,
 		Source:         FuenteCasino,
 		Juego:          ronda.GameCodigo,
@@ -428,7 +483,29 @@ func (h *CasinoHandler) verificarCasino(c *gin.Context, userID uint, id uint64) 
 		Resultado:      ronda.Resultado,
 		Verificado:     casino.HashSemilla(user.CasinoSeed) == ronda.ServerSeedHash,
 		CreatedAt:      ronda.CreatedAt,
-	})
+	}
+	// Pinball: el resultado no sale de los draws sino de la traza de inputs.
+	// Se reproduce con el motor del servidor y se compareta contra lo declarado.
+	if casino.EsPinball(ronda.GameCodigo) {
+		if evs, err := casino.EventosDeResultado(ronda.Resultado); err == nil {
+			res := casino.SimularPinball(evs)
+			resp.Traza = evs
+			resp.Reproducido = map[string]any{
+				"puntaje": res.Puntaje,
+				"porBola": res.PorBola,
+				"frames":  res.Frames,
+			}
+			decl, _ := ronda.Resultado.(map[string]any)
+			if decl != nil {
+				if pDecl, ok := decl["puntaje"].(float64); ok && int(pDecl) != res.Puntaje {
+					resp.Verificado = false
+				}
+			}
+		} else {
+			resp.Verificado = false
+		}
+	}
+	c.JSON(http.StatusOK, resp)
 	return true
 }
 
@@ -659,6 +736,7 @@ func (h *CasinoHandler) verificarAjedrez(c *gin.Context, userID uint, id uint64)
 	p, opciones, acierto := casino.AjedrezRepetir(ronda.ClientSeed, user.CasinoSeed, ronda.Nonce, ronda.Jugadas)
 	verificado := casino.HashSemilla(user.CasinoSeed) == ronda.ServerSeedHash &&
 		p.FEN == ronda.FEN &&
+		p.Correcta == ronda.Correcta &&
 		igualarCadenas(opciones, ronda.Opciones) &&
 		ronda.Premio == casino.AjedrezPremio(ronda.Monto, acierto) &&
 		ronda.Multiplicador == casino.AjedrezMultiplicador(acierto)
@@ -686,6 +764,71 @@ func (h *CasinoHandler) verificarAjedrez(c *gin.Context, userID uint, id uint64)
 		},
 		Verificado: verificado,
 		CreatedAt:  ronda.CreatedAt,
+	})
+	return true
+}
+
+// verificarAjedrezPartida reproduce la partida completa contra el adversario:
+// reconstruye la posicion desde las jugadas guardadas y vuelve a pedir cada
+// jugada de la casa a partir de las semillas. Cubre hash de semilla, FEN final,
+// resultado, premio y multiplicador.
+func (h *CasinoHandler) verificarAjedrezPartida(c *gin.Context, userID uint, id uint64) bool {
+	var partida models.AjedrezPartida
+	if err := h.db.Where("id = ? AND user_id = ?", id, userID).First(&partida).Error; err != nil {
+		return false
+	}
+	var user models.User
+	if err := h.db.First(&user, userID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "usuario no encontrado"})
+		return true
+	}
+
+	j, reconstruido := casino.AjedrezReconstruir(partida.Jugadas)
+	coincide := reconstruido && j.Posicion.AFEN() == partida.FEN && j.Resultado == partida.Resultado
+
+	pos := casino.NuevoAjedrezJuego()
+	casaOK := true
+	for ply, uci := range partida.Jugadas {
+		esCasa := (pos.Posicion.Turno == 'w') != (partida.ColorJugador == "blancas")
+		if esCasa {
+			m, ok := casino.AjedrezJugadaCasa(partida.ClientSeed, user.CasinoSeed, partida.Nonce, &pos.Posicion, ply)
+			if !ok || m.UCI() != uci {
+				casaOK = false
+				break
+			}
+		}
+		if !pos.AplicarUCI(uci) {
+			casaOK = false
+			break
+		}
+	}
+	premioOK := partida.Premio == casino.AjedrezPartidaPremio(partida.Monto, partida.Resultado, partida.ColorJugador)
+	multOK := partida.Multiplicador == casino.AjedrezPartidaMultiplicador(partida.Resultado, partida.ColorJugador)
+	hashOK := casino.HashSemilla(user.CasinoSeed) == partida.ServerSeedHash
+	verificado := coincide && casaOK && premioOK && multOK && hashOK
+
+	c.JSON(http.StatusOK, Verificacion{
+		RondaID:        partida.ID,
+		Source:         FuenteAjedrezPartida,
+		Juego:          models.CasinoAjedrez,
+		Nombre:         h.nombreJuego(models.CasinoAjedrez),
+		Monto:          partida.Monto,
+		Multiplicador:  partida.Multiplicador,
+		Premio:         partida.Premio,
+		Estado:         partida.Estado,
+		ClientSeed:     partida.ClientSeed,
+		ServerSeedHash: partida.ServerSeedHash,
+		ServerSeed:     user.CasinoSeed,
+		Nonce:          partida.Nonce,
+		Resultado: gin.H{
+			"fen":       partida.FEN,
+			"color":     partida.ColorJugador,
+			"resultado": partida.Resultado,
+			"motivo":    partida.Motivo,
+			"jugadas":   partida.Jugadas,
+		},
+		Verificado: verificado,
+		CreatedAt:  partida.CreatedAt,
 	})
 	return true
 }

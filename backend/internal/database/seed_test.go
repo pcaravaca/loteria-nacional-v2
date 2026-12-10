@@ -23,15 +23,15 @@ func TestSeedCasino(t *testing.T) {
 	if err := db.Table("casino_juegos").Count(&total).Error; err != nil {
 		t.Fatalf("contar: %v", err)
 	}
-	if total != 44 {
-		t.Fatalf("se esperaban 44 juegos, hay %d", total)
+	if total != 48 {
+		t.Fatalf("se esperaban 48 juegos, hay %d", total)
 	}
 
 	var activos int64
 	if err := db.Table("casino_juegos").Where("activo = ?", true).Count(&activos).Error; err != nil {
 		t.Fatalf("contar activos: %v", err)
 	}
-	if activos != 44 {
+	if activos != 48 {
 		t.Fatalf("los juegos deberian quedar activos, hay %d", activos)
 	}
 
@@ -75,11 +75,67 @@ func TestSeedCasino(t *testing.T) {
 		}
 	}
 
+	// Las tres mesas de pinball quedan activas.
+	for _, codigo := range []string{
+		models.CasinoPinballNeon, models.CasinoPinballClasico, models.CasinoPlinkoPremium,
+	} {
+		var juego models.CasinoGame
+		if err := db.Where("codigo = ?", codigo).First(&juego).Error; err != nil {
+			t.Fatalf("%s: %v", codigo, err)
+		}
+		if !juego.Activo {
+			t.Errorf("%s debería quedar activo", codigo)
+		}
+	}
+
 	var techo int64
 	if err := db.Raw("SELECT max_premio FROM casino_juegos WHERE codigo = 'keno'").Scan(&techo).Error; err != nil {
 		t.Fatalf("raw: %v", err)
 	}
 	if techo != 1000000 {
 		t.Fatalf("keno deberia tener techo 1000000, tiene %d", techo)
+	}
+}
+
+// TestSeedCasinoRefrescaNombres verifica que una base ya sembrada reciba los
+// nombres del catalogo sin perder la configuracion del operador (límites,
+// techos y RTP). Antes el seed ignoraba las filas existentes y el lobby
+// mostraba nombres viejos como "Acesandfaces".
+func TestSeedCasinoRefrescaNombres(t *testing.T) {
+	db, err := Open(&config.Config{DatabasePath: ":memory:"})
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if err := SeedCasino(db); err != nil {
+		t.Fatalf("seed casino: %v", err)
+	}
+
+	// Simula la base real: nombre viejo y configuracion propia del operador.
+	if err := db.Model(&models.CasinoGame{}).
+		Where("codigo = ?", "acesandfaces").
+		Updates(map[string]any{
+			"nombre":     "Acesandfaces",
+			"orden":      99,
+			"max_premio": 123456,
+		}).Error; err != nil {
+		t.Fatalf("preparar: %v", err)
+	}
+
+	if err := SeedCasino(db); err != nil {
+		t.Fatalf("re-seed casino: %v", err)
+	}
+
+	var juego models.CasinoGame
+	if err := db.Where("codigo = ?", "acesandfaces").First(&juego).Error; err != nil {
+		t.Fatalf("leer: %v", err)
+	}
+	if juego.Nombre != "Aces and Faces" {
+		t.Errorf("nombre = %q, esperaba %q", juego.Nombre, "Aces and Faces")
+	}
+	if juego.Orden == 99 {
+		t.Errorf("orden = %d, esperaba el del catalogo", juego.Orden)
+	}
+	if juego.MaxPremio != 123456 {
+		t.Errorf("max_premio = %d, el operador lo habia configurado en 123456", juego.MaxPremio)
 	}
 }

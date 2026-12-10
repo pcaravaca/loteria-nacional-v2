@@ -20,14 +20,20 @@ export const GRUPOS_CASINO: GrupoCasino[] = [
   {
     id: 'mesa',
     titulo: 'Mesas',
-    descripcion: 'Blackjack, ruleta y baccará contra la casa.',
+    descripcion: 'Blackjack, Ruleta y baccará contra la casa.',
     codigos: ['blackjack', 'ruleta', 'baccarat'],
   },
   {
     id: 'mesa-nueva',
     titulo: 'Dominó y mesa',
-    descripcion: 'Dominó, ajedrez relámpago, backgammon y tetris por líneas.',
+    descripcion: 'Dominó, Ajedrez relámpago, backgammon y tetris por líneas.',
     codigos: ['domino', 'ajedrez', 'backgammon', 'tetris'],
+  },
+  {
+    id: 'pinball',
+    titulo: 'Pinball',
+    descripcion: 'Dos mesas de bumpers y una mina de oro con minas ocultas.',
+    codigos: ['pinball-neon', 'pinball-clasico', 'mina-de-oro'],
   },
   {
     id: 'clasicos',

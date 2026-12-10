@@ -7,12 +7,14 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"loteria-backend/internal/alertas"
 	"loteria-backend/internal/config"
 	"loteria-backend/internal/database"
 	"loteria-backend/internal/handlers"
 	"loteria-backend/internal/middleware"
 	"loteria-backend/internal/models"
 	"loteria-backend/internal/resultados"
+	"loteria-backend/internal/rifasauto"
 )
 
 func cors() gin.HandlerFunc {
@@ -61,6 +63,9 @@ func main() {
 
 	r := gin.Default()
 	r.Use(cors())
+	// Identificador por peticion: lo usa el registro de acciones y el cliente lo
+	// puede reenviar al reintentar para no perder la correlacion.
+	r.Use(middleware.RequestID())
 
 	api := r.Group("/api")
 	// Las rutas publicas de contenido identifican al usuario si trae token,
@@ -77,6 +82,15 @@ func main() {
 	adminH := handlers.NewAdminHandler(db)
 	cfgH := handlers.NewConfigHandler(db)
 	casinoH := handlers.NewCasinoHandler(db, cfg)
+	csH := handlers.NewCsHandler(db)
+	alertasH := handlers.NewAlertasHandler(db)
+	// Detección de casos para servicio al cliente: primera pasada al arrancar y
+	// después cada 2 minutos. No toca el saldo, solo lee y deja alertas.
+	_ = alertas.Detectar(db)
+	go alertas.Trabajador(db)
+	// Rifas que cuelgan del resultado de la Lotería Nacional.
+	_, _ = rifasauto.GradaResultado(db)
+	go rifasauto.Trabajador(db)
 	cuentaH := handlers.NewCuentaHandler(db, cfg)
 	auditoriaH := handlers.NewAuditoriaHandler(db)
 	exportH := handlers.NewExportacionesHandler(db)
@@ -84,7 +98,6 @@ func main() {
 	rifasH := handlers.NewRifasHandler(db)
 	adminRifasH := handlers.NewAdminRifasHandler(db)
 	accesosH := handlers.NewAdminAccesosHandler(db)
-	cajeroH := handlers.NewCajeroHandler(db)
 
 	api.POST("/auth/register", authH.Register)
 	api.GET("/config", cfgH.Config)
@@ -109,10 +122,14 @@ func main() {
 	authed.GET("/movimientos", reportesH.Movimientos)
 	authed.GET("/resultados", reportesH.Resultados)
 	authed.GET("/reportes/resumen", reportesH.Resumen)
+// Reporte compacto para térmica (Sunmi V2 58 mm / POS-80 80 mm).
+authed.GET("/reportes/ticket", reportesH.TicketResumen)
 
 	authed.POST("/apuestas", middleware.GeoBlock(cfg), apuestasH.Crear)
 	authed.GET("/apuestas/mias", apuestasH.Mias)
-	authed.POST("/predicciones", juegosH.PedirPrediccion)
+// GET /api/apuestas/:id/ticket — comprobante térmico (58 u 80 mm) para la
+// impresora Sunmi V2 (puente AndroidPOS) o la POS-80 del PC (window.print).
+authed.GET("/apuestas/:id/ticket", apuestasH.Ticket)
 	authed.POST("/rifas/:id/comprar", middleware.GeoBlock(cfg), rifasH.Comprar)
 	authed.GET("/rifas/mias", rifasH.Mias)
 
@@ -123,8 +140,6 @@ func main() {
 	authed.POST("/cuenta/identificacion/foto", cuentaH.SubirFotoDocumento)
 	authed.GET("/cuenta/limites", limitesH.Obtener)
 	authed.PUT("/cuenta/limites", limitesH.Actualizar)
-	authed.GET("/cajero/solicitudes", cajeroH.Misas)
-	authed.POST("/cajero/solicitudes", cajeroH.Solicitar)
 
 	admin := authed.Group("/admin")
 	admin.Use(middleware.RoleRequired(models.RolAdmin))
@@ -182,11 +197,7 @@ func main() {
 	adminAgente := authed.Group("/admin")
 	adminAgente.Use(middleware.RoleRequired(models.RolAdmin, models.RolAgente))
 	adminAgente.POST("/sorteos/:id/cerrar", adminH.CerrarSorteo)
-	adminAgente.GET("/cajero/solicitudes", cajeroH.Pendientes)
-	adminAgente.POST("/cajero/:id/aprobar", cajeroH.Aprobar)
-	adminAgente.POST("/cajero/:id/rechazar", cajeroH.Rechazar)
-	adminAgente.PUT("/cajero/:id", cajeroH.Actualizar)
-	adminAgente.PUT("/usuarios/:id/limites", limitesH.ActualizarPorID)
+	adminAgente.POST("/sorteos/:id/cancelar", adminH.CancelarSorteo)
 
 	// Mini casino: el resultado y el pago se resuelven en el servidor.
 	authed.GET("/casino/games", casinoH.Games)
@@ -196,6 +207,11 @@ func main() {
 	authed.GET("/casino/rounds", casinoH.Rounds)
 	authed.GET("/casino/rounds/:id/verify", casinoH.Verify)
 	admin.GET("/casino/stats", casinoH.Stats)
+	// Servicio al cliente: linea de tiempo de lo que un jugador hizo.
+	admin.GET("/cs/timeline", csH.LineaDeTiempo)
+	admin.GET("/cs/alertas", alertasH.Listar)
+	admin.POST("/rifas/:id/graduar", adminRifasH.Graduar)
+	admin.POST("/cs/alertas/:id/revisar", alertasH.Revisar)
 	admin.PATCH("/casino/games/:codigo", casinoH.ActualizarJuego)
 
 	// Blackjack: una mano de varios turnos (con bloqueo geografico).
@@ -206,12 +222,14 @@ func main() {
 	bj.POST("/casino/blackjack/:id/stand", casinoH.BlackjackStand)
 	bj.POST("/casino/blackjack/:id/double", casinoH.BlackjackDouble)
 	bj.POST("/casino/blackjack/:id/surrender", casinoH.BlackjackSurrender)
+	bj.POST("/casino/blackjack/:id/split", casinoH.BlackjackSplit)
 	bj.POST("/casino/blackjack/:id/insurance", casinoH.BlackjackInsurance)
 
 	// Bingo 75: se apuesta al abrir la jugada y las bolillas se cantan de a una.
 	bg := authed.Group("")
 	bg.Use(middleware.GeoBlock(cfg))
 	bg.POST("/casino/bingo/start", casinoH.BingoStart)
+	bg.GET("/casino/bingo/abierta", casinoH.BingoReanudarHandler)
 	bg.POST("/casino/bingo/:id/hit", casinoH.BingoHit)
 	bg.POST("/casino/bingo/:id/close", casinoH.BingoClose)
 
@@ -240,6 +258,9 @@ func main() {
 	mesa.POST("/casino/ajedrez/start", casinoH.AjedrezStart)
 	mesa.POST("/casino/ajedrez/:id/move", casinoH.AjedrezMove)
 	mesa.GET("/casino/ajedrez/:id/verificar", casinoH.AjedrezVerificar)
+	mesa.POST("/casino/ajedrez/partida/start", casinoH.AjedrezPartidaStart)
+	mesa.POST("/casino/ajedrez/partida/:id/move", casinoH.AjedrezPartidaMove)
+	mesa.GET("/casino/ajedrez/partida/:id/verificar", casinoH.AjedrezPartidaVerificar)
 	mesa.POST("/casino/backgammon/start", casinoH.BackgammonStart)
 	mesa.POST("/casino/backgammon/:id/move", casinoH.BackgammonMove)
 	mesa.GET("/casino/backgammon/:id/verificar", casinoH.BackgammonVerificar)
@@ -248,8 +269,8 @@ func main() {
 	mesa.GET("/casino/tetris/:id/verificar", casinoH.TetrisVerificar)
 
 	if cfg.SorteosCierreAuto {
-		handlers.IniciarSweepSorteos(db, true, time.Duration(cfg.SorteosSweepMin)*time.Minute, 15*time.Minute)
-		log.Printf("cierre automatico de sorteos vencidos activado (cada %d min, gracia 15 min)", cfg.SorteosSweepMin)
+		handlers.IniciarSweepSorteos(db, true, time.Duration(cfg.SorteosSweepMin)*time.Minute, time.Duration(cfg.SorteosSweepGraciaMin)*time.Minute)
+		log.Printf("cierre automatico de sorteos vencidos activado (cada %d min, gracia %d min)", cfg.SorteosSweepMin, cfg.SorteosSweepGraciaMin)
 	}
 
 	// Resultados automáticos: los espejos en texto son la fuente; la JPS queda
@@ -259,7 +280,7 @@ func main() {
 	}
 
 	impResultados := resultados.NuevoImportador(db,
-		[]resultados.Proveedor{resultados.NuevoNacionAlloteria(nil)}, nil)
+		[]resultados.Proveedor{resultados.NuevoNacionAlloteria(nil), resultados.NuevoYelu(nil)}, nil)
 	if n, err := resultados.GenerarSorteosVentana(db, nil, 14, 21); err != nil {
 		log.Printf("calendario de sorteos: %v", err)
 	} else if n > 0 {

@@ -1,14 +1,16 @@
 package handlers
 
 import (
-	"math/rand"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
 	"loteria-backend/internal/config"
+	"loteria-backend/internal/impresion"
 	"loteria-backend/internal/models"
 )
 
@@ -22,15 +24,19 @@ func NewApuestasHandler(db *gorm.DB, cfg *config.Config) *ApuestasHandler {
 }
 
 type crearApuestaRequest struct {
-	SorteoID     uint  `json:"sorteo_id" binding:"required"`
-	Numeros      []int `json:"numeros"`
-	BoletoTapado bool  `json:"boleto_tapado"`
+	SorteoID uint  `json:"sorteo_id" binding:"required"`
+	Numeros  []int `json:"numeros" binding:"required,min=1,dive,min=0"`
 }
 
 func (h *ApuestasHandler) Crear(c *gin.Context) {
 	var req crearApuestaRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "datos invalidos: " + err.Error()})
+		return
+	}
+
+	if len(req.Numeros) != uniqCount(req.Numeros) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "los numeros no pueden repetirse"})
 		return
 	}
 
@@ -56,29 +62,15 @@ func (h *ApuestasHandler) Crear(c *gin.Context) {
 	for i := 0; i < sorteo.Loteria.LongitudNum; i++ {
 		max *= 10
 	}
-	if req.BoletoTapado {
-		// El boleto tapado lo elige el servidor: un número aleatorio y secreto,
-		// revelado solo cuando el sorteo ya fue calificado.
-		req.Numeros = generarNumerosTapados(max, 1)
-	} else {
-		if len(req.Numeros) == 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "elige al menos un numero"})
+	for _, n := range req.Numeros {
+		if n >= max {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "cada numero debe tener a lo sumo " + strconv.Itoa(sorteo.Loteria.LongitudNum) + " digitos"})
 			return
 		}
-		if len(req.Numeros) != uniqCount(req.Numeros) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "los numeros no pueden repetirse"})
-			return
-		}
-		for _, n := range req.Numeros {
-			if n < 0 || n >= max {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "cada numero debe tener a lo sumo " + strconv.Itoa(sorteo.Loteria.LongitudNum) + " digitos"})
-				return
-			}
-		}
-		if len(req.Numeros) > sorteo.Loteria.MaxNumeros {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "puedes jugar a lo sumo " + strconv.Itoa(sorteo.Loteria.MaxNumeros) + " numeros"})
-			return
-		}
+	}
+	if len(req.Numeros) > sorteo.Loteria.MaxNumeros {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "puedes jugar a lo sumo " + strconv.Itoa(sorteo.Loteria.MaxNumeros) + " numeros"})
+		return
 	}
 
 	monto := sorteo.Loteria.CostoNumero * int64(len(req.Numeros))
@@ -104,18 +96,19 @@ func (h *ApuestasHandler) Crear(c *gin.Context) {
 		return
 	}
 
+	var idApuesta uint
 	err := h.db.Transaction(func(tx *gorm.DB) error {
 		apuesta := models.Apuesta{
-			UserID:        userID,
-			SorteoID:      sorteo.ID,
-			BoletoTapado:  req.BoletoTapado,
-			Numeros:       req.Numeros,
-			Monto:         monto,
-			Estado:        models.ApuestaPendiente,
+			UserID:   userID,
+			SorteoID: sorteo.ID,
+			Numeros:  req.Numeros,
+			Monto:    monto,
+			Estado:   models.ApuestaPendiente,
 		}
 		if err := tx.Create(&apuesta).Error; err != nil {
 			return err
 		}
+		idApuesta = apuesta.ID
 		if err := tx.Model(&models.User{}).Where("id = ?", userID).
 			Update("saldo", gorm.Expr("saldo - ?", monto)).Error; err != nil {
 			return err
@@ -133,53 +126,44 @@ func (h *ApuestasHandler) Crear(c *gin.Context) {
 		return
 	}
 
+	RegistrarAccionJugador(h.db, c, userID, "apuesta_crear", "apuesta",
+		strconv.FormatUint(uint64(idApuesta), 10),
+		"sorteo="+strconv.FormatUint(uint64(sorteo.ID), 10)+" monto="+strconv.FormatInt(monto, 10)+
+			" numeros="+joinInts(req.Numeros))
+
 	var actualizado models.User
 	_ = h.db.First(&actualizado, userID)
 
 	c.JSON(http.StatusCreated, gin.H{
-		"monto": monto,
-		"saldo": actualizado.Saldo,
+		"id":     idApuesta,
+		"monto":  monto,
+		"saldo":  actualizado.Saldo,
 	})
 }
 
 func (h *ApuestasHandler) Mias(c *gin.Context) {
 	userID := c.GetUint("userID")
-	var apuestas []models.Apuesta
-	if err := h.db.Preload("Sorteo.Loteria").
-		Where("user_id = ?", userID).
-		Order("created_at desc").Limit(100).Find(&apuestas).Error; err != nil {
+	pagina, porPagina := leerPaginacion(c)
+
+	var total int64
+	if err := h.db.Model(&models.Apuesta{}).
+		Where("user_id = ?", userID).Count(&total).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudieron cargar las apuestas"})
 		return
 	}
-	// Un boleto tapado solo revela sus números cuando el sorteo ya fue
-	// calificado; mientras tanto la API nunca los entrega, aunque el cliente
-	// pregunte por la jugada.
-	for i := range apuestas {
-		if apuestas[i].BoletoTapado && apuestas[i].Sorteo.Estado != models.SorteoPagado {
-			apuestas[i].Numeros = []int{}
-		}
-	}
-	c.JSON(http.StatusOK, apuestas)
-}
 
-func generarNumerosTapados(max, cantidad int) []int {
-	if cantidad < 1 {
-		cantidad = 1
+	var apuestas []models.Apuesta
+	err := h.db.Preload("Sorteo.Loteria").
+		Where("user_id = ?", userID).
+		Order("created_at desc").
+		Limit(porPagina).
+		Offset((pagina - 1) * porPagina).
+		Find(&apuestas).Error
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudieron cargar las apuestas"})
+		return
 	}
-	if cantidad > max {
-		cantidad = max
-	}
-	nums := make([]int, 0, cantidad)
-	seen := make(map[int]bool, cantidad)
-	for len(nums) < cantidad {
-		n := rand.Intn(max)
-		if seen[n] {
-			continue
-		}
-		seen[n] = true
-		nums = append(nums, n)
-	}
-	return nums
+	respuestaPagina(c, apuestas, total, pagina, porPagina)
 }
 
 func uniqCount(nums []int) int {
@@ -188,4 +172,77 @@ func uniqCount(nums []int) int {
 		seen[n] = true
 	}
 	return len(seen)
+}
+
+// Ticket genera un comprobante térmico de una apuesta. Sólo el dueño puede verlo:
+// el tique muestra números, monto y premio de esa cuenta.
+func (h *ApuestasHandler) Ticket(c *gin.Context) {
+	userID := c.GetUint("userID")
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "id de apuesta inválido"})
+		return
+	}
+	var apuesta models.Apuesta
+	if err := h.db.Preload("Sorteo.Loteria").First(&apuesta, id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "apuesta no encontrada"})
+		return
+	}
+	if apuesta.UserID != userID {
+		c.JSON(http.StatusForbidden, gin.H{"error": "esta apuesta no es tuya"})
+		return
+	}
+	ancho := impresion.NormalizarAncho(0)
+	if v := c.Query("ancho"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			ancho = impresion.NormalizarAncho(n)
+		}
+	}
+	jugada := "Sorteo"
+	if apuesta.Sorteo.Loteria.Nombre != "" {
+		jugada = apuesta.Sorteo.Loteria.Nombre
+	}
+	if apuesta.Sorteo.Loteria.Tipo != "" {
+		jugada += " · " + apuesta.Sorteo.Loteria.Tipo
+	}
+	d := impresion.Datos{
+		Numero:   fmt.Sprintf("%06d", apuesta.ID),
+		Fecha:    impresion.FechaLocal(apuesta.CreatedAt),
+		Sorteo:   apuesta.Sorteo.Titulo,
+		Loteria:  apuesta.Sorteo.Loteria.Codigo,
+		Jugada:   jugada,
+		Numeros:  impresion.FormatearNumeros(apuesta.Numeros, apuesta.Sorteo.Loteria.LongitudNum),
+		Monto:    montoCR(apuesta.Monto),
+		Estado:   apuesta.Estado,
+		Aciertos: apuesta.Aciertos,
+		AnchoPX:  impresion.AnchoPXCalculado(ancho),
+	}
+	if apuesta.Premio > 0 {
+		d.Premio = montoCR(apuesta.Premio)
+	}
+	html, err := impresion.Generar(d)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudo generar el comprobante"})
+		return
+	}
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	c.Header("Cache-Control", "no-store")
+	c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(html))
+}
+
+// montoCR agrupa miles para que el tique se lea igual que el resto de la app.
+func montoCR(v int64) string {
+	s := strconv.FormatInt(v, 10)
+	if len(s) <= 3 {
+		return "₡" + s
+	}
+	var out strings.Builder
+	out.WriteString("₡")
+	for i, ch := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			out.WriteByte('.')
+		}
+		out.WriteRune(ch)
+	}
+	return out.String()
 }

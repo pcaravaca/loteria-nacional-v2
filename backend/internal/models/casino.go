@@ -34,6 +34,10 @@ const (
 	CasinoAjedrez        = "ajedrez"
 	CasinoBackgammon     = "backgammon"
 	CasinoTetris         = "tetris"
+	CasinoPinballNeon    = "pinball-neon"
+	CasinoPinballClasico = "pinball-clasico"
+	CasinoPlinkoPremium  = "plinko-premium"
+	CasinoMinaDeOro      = "mina-de-oro"
 )
 
 // CasinoGame es un juego del mini casino con sus limites y su RTP declarado.
@@ -76,17 +80,21 @@ func (CasinoRound) TableName() string { return "casino_rondas" }
 // demas juegos, el blackjack necesita varios turnos (pedir, plantarse, doblar),
 // por eso la mano vive en su propia tabla hasta que se resuelve.
 type BlackjackMano struct {
-	ID             uint      `gorm:"primaryKey" json:"id"`
-	UserID         uint      `gorm:"not null;index" json:"user_id"`
-	Monto          int64     `gorm:"not null" json:"monto"`
-	ManoRaw        string    `gorm:"column:mano_raw" json:"-"`
-	Mano           []int     `gorm:"-" json:"mano"`
-	CrupierRaw     string    `gorm:"column:crupier_raw" json:"-"`
-	Crupier        []int     `gorm:"-" json:"crupier"`
-	Estado         string    `gorm:"not null;default:abierta" json:"estado"`
-	Multiplicador  float64   `gorm:"not null;default:0" json:"multiplicador"`
-	Premio         int64     `gorm:"not null;default:0" json:"premio"`
-	Seguro         int64     `gorm:"not null;default:0" json:"seguro"` // costo del seguro cobrado; 0 = sin seguro
+	ID            uint    `gorm:"primaryKey" json:"id"`
+	UserID        uint    `gorm:"not null;index" json:"user_id"`
+	Monto         int64   `gorm:"not null" json:"monto"`
+	ManoRaw       string  `gorm:"column:mano_raw" json:"-"`
+	Mano          []int   `gorm:"-" json:"mano"`
+	CrupierRaw    string  `gorm:"column:crupier_raw" json:"-"`
+	Crupier       []int   `gorm:"-" json:"crupier"`
+	Estado        string  `gorm:"not null;default:abierta" json:"estado"`
+	Multiplicador float64 `gorm:"not null;default:0" json:"multiplicador"`
+	Premio        int64   `gorm:"not null;default:0" json:"premio"`
+	Seguro        int64   `gorm:"not null;default:0" json:"seguro"` // costo del seguro cobrado; 0 = sin seguro
+	// GrupoID/Orden: las manos divididas (split) son filas hermanas. Orden 1 y 2;
+	// el crupier es comun y el premio del grupo es la suma de las dos.
+	GrupoID        uint      `gorm:"index" json:"grupo_id"`
+	Orden          int       `gorm:"not null;default:1" json:"orden"`
 	ClientSeed     string    `gorm:"size:64" json:"client_seed"`
 	ServerSeedHash string    `gorm:"size:64" json:"server_seed_hash"`
 	Nonce          int64     `json:"nonce"`
@@ -192,6 +200,11 @@ type BingoRonda struct {
 	ClientSeed     string    `gorm:"size:64" json:"client_seed"`
 	ServerSeedHash string    `gorm:"size:64" json:"server_seed_hash"`
 	Nonce          int64     `json:"nonce"`
+	// IdempotencyKey identifica la jugada desde el cliente: reenviar el mismo
+	// start con la misma clave devuelve la ronda ya creada en vez de cobrar
+	// dos veces si la respuesta se perdio (sin datos, 502, timeout).
+	IdempotencyKey string    `gorm:"size:64;uniqueIndex:uq_bingo_idem,where:idempotency_key <> ''" json:"-"`
+	RequestID      string    `gorm:"size:40;index" json:"request_id"`
 	CreatedAt      time.Time `json:"created_at"`
 }
 
@@ -296,7 +309,6 @@ func (g *GemasRonda) AfterFind(tx *gorm.DB) error {
 	return nil
 }
 
-
 // DominoRonda es una mano de domino contra la casa. La apuesta se descuenta
 // al abrir y la mano queda abierta mientras el jugador y la casa juegan fichas.
 // El reparto sale de las semillas (provably fair) y la casa responde siempre
@@ -393,6 +405,51 @@ func (a *AjedrezRonda) AfterFind(tx *gorm.DB) error {
 		json.Unmarshal([]byte(a.JugadasRaw), &a.Jugadas)
 	}
 	return nil
+}
+
+// AjedrezPartida es una partida completa de ajedrez contra el adversario de la
+// casa. La apuesta se descuenta al abrir y la partida queda abierta hasta el
+// mate o las tablas; la posicion (FEN) y la lista de jugadas guardadas permiten
+// reconstruirla y reproducir la jugada de la casa desde las semillas.
+type AjedrezPartida struct {
+	ID             uint      `gorm:"primaryKey" json:"id"`
+	UserID         uint      `gorm:"not null;index" json:"user_id"`
+	Monto          int64     `gorm:"not null" json:"monto"`
+	ColorJugador   string    `gorm:"size:16;not null;default:blancas" json:"color"`
+	FEN            string    `gorm:"size:128;not null" json:"fen"`
+	JugadasRaw     string    `gorm:"column:jugadas_raw;type:text" json:"-"`
+	Jugadas        []string  `gorm:"-" json:"jugadas"`
+	Turno          string    `gorm:"size:8" json:"turno"`
+	Resultado      string    `gorm:"size:16" json:"resultado"`
+	Motivo         string    `gorm:"size:64" json:"motivo"`
+	Estado         string    `gorm:"not null;default:abierta" json:"estado"`
+	Multiplicador  float64   `gorm:"not null;default:0" json:"multiplicador"`
+	Premio         int64     `gorm:"not null;default:0" json:"premio"`
+	ClientSeed     string    `gorm:"size:64" json:"client_seed"`
+	ServerSeedHash string    `gorm:"size:64" json:"server_seed_hash"`
+	Nonce          int64     `json:"nonce"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+func (AjedrezPartida) TableName() string { return "ajedrez_partidas" }
+
+func (p *AjedrezPartida) BeforeSave(tx *gorm.DB) error {
+	if p.Jugadas == nil {
+		p.Jugadas = []string{}
+	}
+	b, err := json.Marshal(p.Jugadas)
+	if err != nil {
+		return err
+	}
+	p.JugadasRaw = string(b)
+	return nil
+}
+
+func (p *AjedrezPartida) AfterFind(tx *gorm.DB) error {
+	if p.JugadasRaw == "" {
+		return nil
+	}
+	return json.Unmarshal([]byte(p.JugadasRaw), &p.Jugadas)
 }
 
 // BackgammonRonda es una carrera simplificada de tres fichas por lado. La

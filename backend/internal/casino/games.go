@@ -318,8 +318,10 @@ type raspaCfg struct {
 	Par      int64
 }
 
+// El par paga x2: antes pagaba x1 y el jugador "ganaba" lo mismo que habia
+// apostado, lo que no se entendia. Los triple se ajustaron para conservar el RTP.
 var raspaCfgs = map[string]raspaCfg{
-	"clasica": {Simbolos: 6, Triple: 18, Par: 1},
+	"clasica": {Simbolos: 6, Triple: 3, Par: 2},
 	"expres":  {Simbolos: 4, Triple: 5, Par: 1},
 }
 
@@ -369,7 +371,7 @@ var kenoCfgs = map[string]kenoCfg{
 		Bolillas: 60,
 		Elegidos: 5,
 		Cantidad: 15,
-		Tabla:    map[int]int64{2: 1, 3: 3, 4: 8, 5: 65},
+		Tabla:    map[int]int64{2: 1, 3: 5, 4: 15, 5: 65},
 	},
 	"relampago": {
 		Bolillas: 40,
@@ -385,8 +387,10 @@ func kenoBolillas(draws []int, bolillas, cantidad int) []int {
 	out := make([]int, 0, cantidad)
 	for _, d := range draws {
 		n := (d % bolillas) + 1
-		for vistos[n] {
-			n = n%bolillas + 1
+		if vistos[n] {
+			// Sin probing: saltear al proximo valor. Sumar 1 corria la bolilla
+			// y sesgaba el sorteo hacia numeros consecutivos.
+			continue
 		}
 		vistos[n] = true
 		out = append(out, n)
@@ -767,10 +771,18 @@ func jugarParley(monto int64, draws []int, p Params) (Outcome, error) {
 	bolillaSet := map[int]bool{}
 	for _, d := range draws {
 		n := (d % 20) + 1
-		for bolillaSet[n] {
-			n = n%20 + 1
+		if bolillaSet[n] {
+			// Sin probing: saltear al proximo valor. Sumar 1 corria la bolilla
+			// y inflaba el sorteo (siempre 4 bolillas, mas aciertos).
+			continue
 		}
 		bolillaSet[n] = true
+		if len(bolillaSet) == 4 {
+			break
+		}
+	}
+	if len(bolillaSet) < 4 {
+		return Outcome{}, fmt.Errorf("sorteo incompleto")
 	}
 	bolillas := make([]int, 0, len(bolillaSet))
 	for n := range bolillaSet {
@@ -977,6 +989,10 @@ func Jugar(codigo string, monto int64, draws []int, p Params) (Outcome, error) {
 		return jugarParley(monto, draws, p)
 	case "baccarat":
 		return jugarBaccarat(monto, draws, p)
+	case "pinball-neon", "pinball-clasico", "plinko-premium":
+		return jugarPinball(codigo, monto, draws, p)
+	case minaCodigoBase:
+		return minaJugar(codigo, monto, draws, p)
 	}
 	// Catalogo AST Casino: maquinas tragamonedas y mesas de video poker.
 	if _, ok := BuscarSlot(codigo); ok {
@@ -1077,6 +1093,15 @@ func MultiplicadorMaximo(codigo string, maxMultipl int64) int64 {
 	if m := MaxMultiplPoker(codigo); m > 0 {
 		return m
 	}
+	// Pinball: el multiplicador sale de la tabla de tramos sobre el puntaje de
+	// la partida; el tope de la mesa cubre las tres sin tocar el catálogo.
+	if m := pinballMaxMult(codigo); m > 0 {
+		return m
+	}
+	// Mina de Oro: el multiplicador lo marca la tabla del nivel (hasta x3).
+	if codigo == minaCodigoBase {
+		return minaMultiplicadorMaximo()
+	}
 	// Los juegos que tienen modalidades pueden pagar mas que el multiplicador
 	// declarado en el catalogo (el hilo en racha paga x6). El tope cubre todas
 	// las modalidades para que ninguna apuesta supere el techo de premio.
@@ -1116,7 +1141,9 @@ func Draws(codigo string) int {
 	case "ruleta":
 		return 1
 	case "keno":
-		return 24
+		// 15 bolillas de 60 sin repetir: se piden de sobra porque los duplicados
+		// se descartan.
+		return 40
 	case "cascada":
 		// La modalidad profunda pide 12 draws; las cortas ignoran los de sobra.
 		return cascadaFilasMax()
@@ -1129,9 +1156,17 @@ func Draws(codigo string) int {
 	case "fortuna", "moneda", "suertudo":
 		return 1
 	case "parley":
-		return 4
+		// Cuatro bolillas de 20 sin repetir: se piden de sobra porque los
+		// duplicados se descartan.
+		return 12
 	case "baccarat":
 		return 6
+	case "pinball-neon", "pinball-clasico", "plinko-premium":
+		// El pinball no sortea draws: el resultado sale de la traza de inputs.
+		return 0
+	case minaCodigoBase:
+		// 6 filas (la dificultad mas larga) por 3 draws por fila.
+		return minaMaxFilas * (minaPorFila + 1)
 	}
 	// Catalogo AST: cada rodillo y fila de la ventana consume un draw.
 	if s, ok := BuscarSlot(codigo); ok {
@@ -1204,6 +1239,10 @@ func paramsRTP(codigo, modalidad string) Params {
 	case "baccarat":
 		p["tipo"] = "banca"
 	case "raspa":
+	case "pinball-neon", "pinball-clasico", "plinko-premium":
+		// sin params: la traza la pone el llamador
+	case minaCodigoBase:
+		p["dificultad"] = 1
 	}
 	return p
 }

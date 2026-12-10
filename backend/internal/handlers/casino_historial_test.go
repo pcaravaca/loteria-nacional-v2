@@ -73,11 +73,13 @@ func (e *historialTestEnv) rounds(t *testing.T) []RondaHistorial {
 	if w.Code != http.StatusOK {
 		t.Fatalf("rounds respondio %d: %s", w.Code, w.Body.String())
 	}
-	var out []RondaHistorial
+	var out struct {
+		Items []RondaHistorial `json:"items"`
+	}
 	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		t.Fatalf("decode rounds: %v", err)
 	}
-	return out
+	return out.Items
 }
 
 func (e *historialTestEnv) verify(t *testing.T, id uint, source string) *httptest.ResponseRecorder {
@@ -518,6 +520,59 @@ func TestVerifyUnificadoRespondeParaLosCuatroJuegosDeMesa(t *testing.T) {
 		if w := env.verify(t, id, ""); w.Code != http.StatusOK || !decodearVerificacion(t, w).Verificado {
 			t.Errorf("%s: verificar sin source: %d %s", c.fuente, w.Code, w.Body.String())
 		}
+	}
+}
+
+// TestGamesExponenModalidadesConMultMax verifica que el catalogo que consume el
+// frontend traiga el mayor multiplicador por modalidad: el encabezado del modal
+// muestra ese tope segun la modalidad elegida (hilo racha x6, no el x2 del
+// catalogo).
+func TestGamesExponenModalidadesConMultMax(t *testing.T) {
+	env := nuevoHistorialTestEnv(t)
+	c, w := env.contexto("GET", "/casino/games", nil, gin.Params{})
+	c.Set("rol", models.RolCliente)
+	env.h.Games(c)
+	if w.Code != http.StatusOK {
+		t.Fatalf("games respondio %d: %s", w.Code, w.Body.String())
+	}
+	var juegos []struct {
+		Codigo      string `json:"codigo"`
+		Modalidades []struct {
+			Codigo  string `json:"codigo"`
+			MultMax int64  `json:"mult_max"`
+		} `json:"modalidades"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &juegos); err != nil {
+		t.Fatalf("decode games: %v", err)
+	}
+	type modalidadVista struct {
+		Codigo  string
+		MultMax int64
+	}
+	porCodigo := map[string][]modalidadVista{}
+	for _, j := range juegos {
+		for _, m := range j.Modalidades {
+			porCodigo[j.Codigo] = append(porCodigo[j.Codigo], modalidadVista{Codigo: m.Codigo, MultMax: m.MultMax})
+		}
+	}
+	hilo := porCodigo[models.CasinoHilo]
+	if len(hilo) == 0 {
+		t.Fatalf("hilo no expone modalidades: %+v", hilo)
+	}
+	for _, m := range hilo {
+		switch m.Codigo {
+		case "clasico":
+			if m.MultMax != 2 {
+				t.Errorf("hilo clasico: mult_max %d, queria 2", m.MultMax)
+			}
+		case "racha":
+			if m.MultMax != 6 {
+				t.Errorf("hilo racha: mult_max %d, queria 6", m.MultMax)
+			}
+		}
+	}
+	if dados := porCodigo[models.CasinoDados]; len(dados) != 0 {
+		t.Errorf("dados no tiene modalidades y trae %d", len(dados))
 	}
 }
 

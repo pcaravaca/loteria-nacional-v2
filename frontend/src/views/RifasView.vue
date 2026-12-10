@@ -25,6 +25,7 @@ interface RifaCard {
   numeros_ganadores: number[]
   vendidos: number
   total: number
+  vencida: boolean
   ganadores?: { numero: number; nombre: string }[]
 }
 
@@ -46,6 +47,16 @@ const cargando = ref(true)
 const error = ref('')
 
 const abierta = ref<RifaCard | null>(null)
+
+function textoBotonRifa(r: RifaCard): string {
+  if (r.estado === 'pendiente') return 'Pendiente'
+  if (r.vencida) return 'Vencida'
+  return 'Jugar'
+}
+
+function deshabilitadoRifa(r: RifaCard): boolean {
+  return r.vencida || r.estado === 'pendiente'
+}
 const numeros = ref<NumeroRifa[]>([])
 const elegidos = ref<number[]>([])
 const cargandoDetalle = ref(false)
@@ -160,8 +171,11 @@ const totalCompra = computed(() =>
         <div v-for="r in rifas" :key="r.id" class="card card-hover rifa">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px">
             <h3 style="font-size:17px">{{ r.titulo }}</h3>
-            <span class="badge" :class="r.estado === 'abierta' ? 'badge-ok' : r.estado === 'sorteada' ? 'badge-gold' : 'badge-bad'">
-              {{ r.estado }}
+            <span
+              class="badge"
+              :class="r.vencida || r.estado === 'pendiente' ? 'badge-gold' : r.estado === 'abierta' ? 'badge-ok' : r.estado === 'sorteada' ? 'badge-gold' : 'badge-bad'"
+            >
+              {{ r.estado === 'pendiente' ? 'pendiente' : r.vencida ? 'vencida' : r.estado }}
             </span>
           </div>
           <p class="texto-muted" style="font-size:13px; margin:6px 0 0">{{ r.descripcion }}</p>
@@ -189,12 +203,16 @@ const totalCompra = computed(() =>
             </ul>
           </div>
 
+          <p v-if="r.vencida || r.estado === 'pendiente'" class="hint" style="color: var(--gold, #f5b942)">
+            El sorteo ya pasó. Cuando el operador cargue el resultado de la Lotería Nacional, la rifa se gradúa sola.
+          </p>
           <button
             v-if="r.estado === 'abierta'"
             class="btn btn-primary btn-block"
+            :disabled="deshabilitadoRifa(r)"
             @click="abrir(r)"
           >
-            Jugar
+            {{ textoBotonRifa(r) }}
           </button>
         </div>
       </div>

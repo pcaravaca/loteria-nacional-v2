@@ -47,8 +47,8 @@ var modalidadesPorJuego = map[string][]Modalidad{
 		{
 			Codigo:      "clasico",
 			Nombre:      "Keno Clasico",
-			Descripcion: "Elegi 5 numeros de 60 y salen 15 bolillas: 2 aciertos x1, 3 x3, 4 x8 y 5 x65.",
-			Pagos:       []PagoModalidad{{Etiqueta: "5 aciertos", Mult: "x65"}, {Etiqueta: "4 aciertos", Mult: "x8"}, {Etiqueta: "3 aciertos", Mult: "x3"}, {Etiqueta: "2 aciertos", Mult: "x1"}},
+			Descripcion: "Elegi 5 numeros de 60 y salen 15 bolillas: 2 aciertos x1, 3 x5, 4 x15 y 5 x65.",
+			Pagos:       []PagoModalidad{{Etiqueta: "5 aciertos", Mult: "x65"}, {Etiqueta: "4 aciertos", Mult: "x15"}, {Etiqueta: "3 aciertos", Mult: "x5"}, {Etiqueta: "2 aciertos", Mult: "x1"}},
 		},
 		{
 			Codigo:      "relampago",
@@ -90,7 +90,7 @@ var modalidadesPorJuego = map[string][]Modalidad{
 			Codigo:      "clasico",
 			Nombre:      "Bajo o Sobre Clasico",
 			Descripcion: "Dado del 1 al 100: elegi el tope y acerta si cae abajo o arriba. Un tiro, un pago.",
-			Pagos:       []PagoModalidad{{Etiqueta: "2%", Mult: "x48"}, {Etiqueta: "5%", Mult: "x19"}, {Etiqueta: "10%", Mult: "x9"}, {Etiqueta: "25%", Mult: "x3"}, {Etiqueta: "48%", Mult: "x2"}, {Etiqueta: "75%", Mult: "x1"}},
+			Pagos:       []PagoModalidad{{Etiqueta: "2%", Mult: "x48"}, {Etiqueta: "5%", Mult: "x19"}, {Etiqueta: "10%", Mult: "x9"}, {Etiqueta: "25%", Mult: "x3"}, {Etiqueta: "48%", Mult: "x2"}, {Etiqueta: "75%", Mult: "x1"}, {Etiqueta: "90%", Mult: "x1"}, {Etiqueta: "95%", Mult: "x1"}},
 		},
 		{
 			Codigo:      "racha",
