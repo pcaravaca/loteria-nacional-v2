@@ -169,8 +169,8 @@ func (h *CasinoHandler) PokerCobrar(c *gin.Context) {
 	var req pokerCobrarRequest
 	_ = c.ShouldBindJSON(&req)
 	if time.Since(mano.CreatedAt) > pokerCaducidad {
-		// abandono: se resuelve con el reparto automatico
-		req.Retener = nil
+		// abandono: se resuelve reemplazando las cinco cartas, sin auto-retener
+		req.Retener = []int{}
 	}
 
 	var user models.User

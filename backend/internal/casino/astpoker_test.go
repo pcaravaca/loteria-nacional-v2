@@ -111,3 +111,64 @@ func TestRTPPokerDeclaradoCoincide(t *testing.T) {
 		}
 	}
 }
+
+// TestPokerReparteSinRetenidasReemplazaTodo: una lista vacia de retencion
+// significa "sostener nada" (reemplazar las cinco cartas), no activar la
+// estrategia automatica. Antes se auto-retenia y el jugador veia cartas que
+// no eligio marcadas "QUEDÓ".
+func TestPokerReparteSinRetenidasReemplazaTodo(t *testing.T) {
+	draws := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
+	out, err := PokerReparte("jacksorbetter", draws, []int{})
+	if err != nil {
+		t.Fatalf("PokerReparte: %v", err)
+	}
+	inicial, ok1 := out.Data["iniciales"].([]string)
+	finales, ok2 := out.Data["cartas"].([]string)
+	if !ok1 || !ok2 || len(inicial) != 5 || len(finales) != 5 {
+		t.Fatalf("datos inesperados: iniciales=%v cartas=%v", out.Data["iniciales"], out.Data["cartas"])
+	}
+	for _, c := range inicial {
+		for _, f := range finales {
+			if c == f {
+				t.Errorf("la carta %s se reemplazo por si misma", c)
+			}
+		}
+	}
+}
+
+// TestPokerReparteSostieneUnaCarta: al sostener la posicion 2 se conserva esa
+// carta y las otras cuatro se reemplazan.
+func TestPokerReparteSostieneUnaCarta(t *testing.T) {
+	draws := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
+	out, err := PokerReparte("jacksorbetter", draws, []int{2})
+	if err != nil {
+		t.Fatalf("PokerReparte: %v", err)
+	}
+	inicial, ok1 := out.Data["iniciales"].([]string)
+	finales, ok2 := out.Data["cartas"].([]string)
+	if !ok1 || !ok2 || len(inicial) != 5 || len(finales) != 5 {
+		t.Fatalf("datos inesperados: iniciales=%v cartas=%v", out.Data["iniciales"], out.Data["cartas"])
+	}
+	if inicial[2] != finales[2] {
+		t.Errorf("la carta sostenida %s cambio a %s", inicial[2], finales[2])
+	}
+	for i := 0; i < 5; i++ {
+		if i == 2 {
+			continue
+		}
+		if inicial[i] == finales[i] {
+			t.Errorf("la carta %d no se reemplazo", i)
+		}
+	}
+	sobreviven := 0
+	for _, c := range inicial {
+		for _, f := range finales {
+			if c == f {
+				sobreviven++
+			}
+		}
+	}
+	if sobreviven != 1 {
+		t.Errorf("sobreviven %d cartas iniciales, se esperaba 1", sobreviven)
+	}
+}

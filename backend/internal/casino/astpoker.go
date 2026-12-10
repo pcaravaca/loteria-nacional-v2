@@ -432,7 +432,9 @@ func optimizarRetencion(cfg AstPoker, cartas []cartaPoker) []bool {
 }
 
 // jugarAstPoker resuelve una jugada de video poker. Si el cliente no indica
-// las cartas a sostener, el sistema retiene la mejor jugada.
+// las cartas a sostener (p nil o sin la clave "retener"), usa la estrategia
+// automática. Si la clave está presente —aunque vaya vacía— el jugador pidió
+// sostener exactamente esas posiciones y el resto se reemplaza.
 func jugarAstPoker(codigo string, monto int64, draws []int, p Params) (Outcome, error) {
 	cfg, ok := BuscarPoker(codigo)
 	if !ok {
@@ -444,7 +446,11 @@ func jugarAstPoker(codigo string, monto int64, draws []int, p Params) (Outcome, 
 	}
 	retener := optimizarRetencion(cfg, iniciales)
 	if p != nil {
-		if idx, err := p.Ints("retener"); err == nil && len(idx) > 0 {
+		if _, ok := p["retener"]; ok {
+			idx, err := p.Ints("retener")
+			if err != nil {
+				return Outcome{}, err
+			}
 			retener = make([]bool, 5)
 			for _, i := range idx {
 				if i >= 0 && i < 5 {
@@ -514,15 +520,14 @@ func PokerIniciales(codigo string, draws []int) ([]string, error) {
 }
 
 // PokerRetener convierte los indices que el jugador quiere sostener en el
-// formato que espera jugarAstPoker.
+// formato que espera jugarAstPoker. Una lista vacía significa sostener nada
+// (reemplazar las cinco cartas), no activar la estrategia automatica.
 func PokerRetener(indices []int) Params {
 	return Params{"retener": indices}
 }
 
 // PokerReparte resuelve una jugada completa con los holds indicados.
+// indices vacío = sostener nada (reemplazar las cinco cartas).
 func PokerReparte(codigo string, draws []int, indices []int) (Outcome, error) {
-	if len(indices) == 0 {
-		return jugarAstPoker(codigo, 1000, draws, nil)
-	}
 	return jugarAstPoker(codigo, 1000, draws, PokerRetener(indices))
 }
