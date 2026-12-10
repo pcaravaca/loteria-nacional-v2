@@ -128,6 +128,7 @@ authed.GET("/reportes/ticket", reportesH.TicketResumen)
 
 	authed.POST("/apuestas", middleware.GeoBlock(cfg), apuestasH.Crear)
 	authed.GET("/apuestas/mias", apuestasH.Mias)
+	authed.POST("/predicciones", juegosH.PedirPrediccion)
 // GET /api/apuestas/:id/ticket — comprobante térmico (58 u 80 mm) para la
 // impresora Sunmi V2 (puente AndroidPOS) o la POS-80 del PC (window.print).
 authed.GET("/apuestas/:id/ticket", apuestasH.Ticket)
