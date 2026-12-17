@@ -318,10 +318,8 @@ type raspaCfg struct {
 	Par      int64
 }
 
-// El par paga x2: antes pagaba x1 y el jugador "ganaba" lo mismo que habia
-// apostado, lo que no se entendia. Los triple se ajustaron para conservar el RTP.
 var raspaCfgs = map[string]raspaCfg{
-	"clasica": {Simbolos: 6, Triple: 3, Par: 2},
+	"clasica": {Simbolos: 6, Triple: 18, Par: 1},
 	"expres":  {Simbolos: 4, Triple: 5, Par: 1},
 }
 
@@ -991,8 +989,6 @@ func Jugar(codigo string, monto int64, draws []int, p Params) (Outcome, error) {
 		return jugarBaccarat(monto, draws, p)
 	case "pinball-neon", "pinball-clasico", "plinko-premium":
 		return jugarPinball(codigo, monto, draws, p)
-	case minaCodigoBase:
-		return minaJugar(codigo, monto, draws, p)
 	}
 	// Catalogo AST Casino: maquinas tragamonedas y mesas de video poker.
 	if _, ok := BuscarSlot(codigo); ok {
@@ -1093,14 +1089,10 @@ func MultiplicadorMaximo(codigo string, maxMultipl int64) int64 {
 	if m := MaxMultiplPoker(codigo); m > 0 {
 		return m
 	}
-	// Pinball: el multiplicador sale de la tabla de tramos sobre el puntaje de
-	// la partida; el tope de la mesa cubre las tres sin tocar el catálogo.
+	// Pinball: el multiplicador lo pone la tronera, la fuerza y los bumpers; el
+	// tope de la mesa cubre los tres sin tocar el catálogo.
 	if m := pinballMaxMult(codigo); m > 0 {
 		return m
-	}
-	// Mina de Oro: el multiplicador lo marca la tabla del nivel (hasta x3).
-	if codigo == minaCodigoBase {
-		return minaMultiplicadorMaximo()
 	}
 	// Los juegos que tienen modalidades pueden pagar mas que el multiplicador
 	// declarado en el catalogo (el hilo en racha paga x6). El tope cubre todas
@@ -1162,11 +1154,7 @@ func Draws(codigo string) int {
 	case "baccarat":
 		return 6
 	case "pinball-neon", "pinball-clasico", "plinko-premium":
-		// El pinball no sortea draws: el resultado sale de la traza de inputs.
-		return 0
-	case minaCodigoBase:
-		// 6 filas (la dificultad mas larga) por 3 draws por fila.
-		return minaMaxFilas * (minaPorFila + 1)
+		return pinballDraws(codigo)
 	}
 	// Catalogo AST: cada rodillo y fila de la ventana consume un draw.
 	if s, ok := BuscarSlot(codigo); ok {
@@ -1240,9 +1228,7 @@ func paramsRTP(codigo, modalidad string) Params {
 		p["tipo"] = "banca"
 	case "raspa":
 	case "pinball-neon", "pinball-clasico", "plinko-premium":
-		// sin params: la traza la pone el llamador
-	case minaCodigoBase:
-		p["dificultad"] = 1
+		p["fuerza"] = 1
 	}
 	return p
 }

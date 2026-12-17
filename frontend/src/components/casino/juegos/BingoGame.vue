@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref } from 'vue'
 import { api } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
 import { colones } from '@/utils/formato'
@@ -15,9 +15,7 @@ import {
 import {
   bingoVariante,
   celdasGanadoras,
-  cantoBolilla,
   etiquetaBolilla,
-  jergaBolilla,
   type BingoVarianteCfg,
 } from './bingoVariantes'
 
@@ -61,38 +59,6 @@ const cartonesQty = ref(1)
 const ronda = ref<BingoEstado | null>(null)
 const cargando = ref(false)
 const error = ref('')
-// Clave de idempotencia de la jugada actual: se genera una sola vez y se
-// reenvia si el start se reintentó, para que el servidor no cobre dos veces.
-const idKey = ref('')
-const reanudando = ref(false)
-
-function uuid(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
-  return 'j-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12)
-}
-
-// Un error de red (sin respuesta, timeout, 5xx) es el unico que se reintenta:
-// un 4xx es una negativa del servidor y repetir no cambia nada.
-function esErrorDeRed(e: any): boolean {
-  if (!e) return false
-  if (!e.response) return true
-  return e.response.status >= 500
-}
-
-async function conReintento<T>(fn: () => Promise<T>, veces = 3): Promise<T> {
-  let ultimo: any
-  for (let i = 0; i < veces; i++) {
-    try {
-      return await fn()
-    } catch (e) {
-      ultimo = e
-      if (!esErrorDeRed(e) || i === veces - 1) throw e
-      await new Promise((r) => setTimeout(r, 400 * (i + 1)))
-    }
-  }
-  throw ultimo
-}
-
 // El canto es automático por defecto: se puede pausar o cantar a mano.
 const auto = ref(true)
 // Voz que canta las bolillas (estilo Waze: el cliente elige el preset).
@@ -183,7 +149,7 @@ function elegirVoz(id: string) {
 }
 
 function probarVoz() {
-  const texto = ronda.value?.bolilla ? cantoBolilla(cfg.value, ronda.value.bolilla) : 'B 12'
+  const texto = ronda.value?.bolilla ? etiqueta(ronda.value.bolilla) : 'B 12'
   cantarBolilla(`¡${texto}!`, vozId.value, true)
 }
 
@@ -234,22 +200,15 @@ async function cantoAutomatico() {
 async function empezar() {
   error.value = ''
   cargando.value = true
-  if (!idKey.value) idKey.value = uuid()
   try {
-    // La misma idempotency_key en cada reintento: si el servidor ya cobró, la
-    // respuesta trae `resumen` y no vuelve a descontar.
-    const { data } = await conReintento(() =>
-      api.post<any>('/casino/bingo/start', {
-        monto: props.monto,
-        cartones: cartonesQty.value,
-        client_seed: props.clientSeed,
-        variante: props.variante ?? 'bingo',
-        idempotency_key: idKey.value,
-      }),
-    )
-    ronda.value = data.resumen ?? data
-    if (data.repetida) reanudando.value = true
-    if (auth.user) auth.user.saldo = ronda.value!.saldo
+    const { data } = await api.post<BingoEstado>('/casino/bingo/start', {
+      monto: props.monto,
+      cartones: cartonesQty.value,
+      client_seed: props.clientSeed,
+      variante: props.variante ?? 'bingo',
+    })
+    ronda.value = data
+    if (auth.user) auth.user.saldo = data.saldo
     reproducir('tambor')
     auto.value = true
     programar()
@@ -268,22 +227,17 @@ async function cantar(manual = false) {
   cargando.value = true
   const antes = marcadas.value.flat(2).filter(Boolean).length
   const cantadasAntes = cantadas.value.length
-  // El request id se genera una vez por intento y se reenvia en el reintento:
-  // el servidor lo usa para correlacionar la accion en el registro de CS.
-  const requestID = uuid()
   try {
-    const { data } = await conReintento(() =>
-      api.post<BingoEstado>(
-        `/casino/bingo/${ronda.value!.ronda_id}/hit`,
-        { cantadas_esperadas: cantadasAntes, request_id: requestID },
-      ),
+    const { data } = await api.post<BingoEstado>(
+      `/casino/bingo/${ronda.value.ronda_id}/hit`,
+      {},
     )
     ronda.value = data
     if (auth.user) auth.user.saldo = data.saldo
     reproducir('bolilla')
     // La bolilla cantada en voz alta con el preset elegido (si salio una nueva).
     if (data.bolilla > 0 && data.cantadas.length > cantadasAntes) {
-      cantarBolilla(`¡${cantoBolilla(cfg.value, data.bolilla)}!`, vozId.value)
+      cantarBolilla(`¡${etiqueta(data.bolilla)}!`, vozId.value)
     }
     const despues = marcadas.value.flat(2).filter(Boolean).length
     if (despues > antes) reproducir('acierto')
@@ -307,9 +261,7 @@ async function cerrar() {
   error.value = ''
   cargando.value = true
   try {
-    const { data } = await conReintento(() =>
-      api.post<BingoEstado>(`/casino/bingo/${ronda.value!.ronda_id}/close`),
-    )
+    const { data } = await api.post<BingoEstado>(`/casino/bingo/${ronda.value.ronda_id}/close`)
     ronda.value = data
     detenerTimers()
     auto.value = false
@@ -328,34 +280,7 @@ function nueva() {
   ronda.value = null
   error.value = ''
   auto.value = true
-  // Jugada nueva, clave nueva: si se reintentara el start anterior ya quedo
-  // cobrado y no debe reutilizarse.
-  idKey.value = uuid()
-  reanudando.value = false
 }
-
-// Si la conexion se corto con una ronda abierta, el servidor la tiene guardada:
-// se retoma en vez de perder la apuesta.
-async function recuperar() {
-  try {
-    // Solo se retoma la jugada abierta de ESTA modalidad: si el jugador tiene
-    // una ronda colgada en otro bingo, no corresponde mostrarla aca.
-    const variante = props.variante ?? 'bingo'
-    const { data } = await api.get<{ ronda?: BingoEstado }>(
-      `/casino/bingo/abierta?variante=${encodeURIComponent(variante)}`,
-    )
-    if (!data?.ronda) return
-    ronda.value = data.ronda
-    reanudando.value = true
-    if (auth.user) auth.user.saldo = data.ronda.saldo
-    auto.value = true
-    programar()
-  } catch {
-    // Sin ronda abierta o sin conexion: se arranca una jugada nueva.
-  }
-}
-
-onMounted(recuperar)
 
 onUnmounted(() => {
   detenerTimers()
@@ -381,7 +306,12 @@ onUnmounted(() => {
             <span v-for="(b, i) in bolitas" :key="i" class="bolita" :style="b"></span>
           </div>
           <div :key="bolilla" class="bola-grande">{{ etiqueta(bolilla) }}</div>
-          <div v-if="jergaBolilla(bolilla)" class="jerga">{{ jergaBolilla(bolilla) }}</div>
+        </div>
+        <div class="registro">
+          <span v-for="b in cantadas" :key="b" class="bola" :class="{ ultima: b === bolilla }">
+            {{ b }}
+          </span>
+          <span v-if="!cantadas.length" class="vacio">Todavía no se cantó ninguna bolilla</span>
         </div>
       </div>
 
@@ -447,11 +377,7 @@ onUnmounted(() => {
     </div>
 
     <p v-if="error" class="error-text">{{ error }}</p>
-    <p v-if="reanudando" class="aviso-reanudar">
-      Se retomó la jugada que quedó abierta; la apuesta ya estaba cobrada y no se volvió a descontar.
-    </p>
 
-    <div class="pie">
     <div v-if="!ronda" class="controles">
       <div class="selector">
         <button
@@ -473,7 +399,7 @@ onUnmounted(() => {
       <button class="btn btn-primary" :disabled="!puedeCantar" @click="cantar(true)">
         Cantar ahora
       </button>
-      <button class="btn btn-ghost" :disabled="cargando || cantadas.length === 0" @click="cerrar">
+      <button class="btn btn-ghost" :disabled="cargando" @click="cerrar">
         Cobrar {{ colones(premio) }}
       </button>
       <button class="btn btn-ghost" :disabled="cargando" @click="auto ? pausarAuto() : reanudarAuto()">
@@ -504,7 +430,6 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
-    </div>
   </div>
 </template>
 
@@ -526,12 +451,12 @@ onUnmounted(() => {
 /* Tómbola a la par del cartón: el cartón era la sección más alta y se llevaba
    todo el espacio vertical. */
 .bingo-cuerpo { display: flex; gap: 14px; align-items: flex-start; }
-.zap { flex: 0 0 132px; display: flex; flex-direction: column; gap: 10px; }
+.zap { flex: 0 0 148px; display: flex; flex-direction: column; gap: 10px; }
 .zona { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 
 /* Tómbola: tambor que gira con bolitas mezclándose y la bola cantada afuera. */
 .tombola {
-  position: relative; width: 132px; height: 132px; margin: 0 auto;
+  position: relative; width: 148px; height: 148px; margin: 0 auto;
   border-radius: 50%; overflow: hidden;
   background: radial-gradient(circle at 35% 30%, #1d3b2a, #0a1a12 70%);
   border: 3px solid rgba(232, 206, 122, .55);
@@ -557,18 +482,19 @@ onUnmounted(() => {
   animation: pop .35s ease;
 }
 @keyframes girar { to { transform: rotate(360deg); } }
-/* El remate tico de la bolilla cantada, sobre el tambor. */
-.jerga {
-  position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%);
-  max-width: 92%; text-align: center; font-size: 11.5px; font-weight: 600;
-  color: var(--gold); text-shadow: 0 2px 6px rgba(0, 0, 0, .7);
-  animation: pop .3s ease; pointer-events: none;
-}
 @keyframes pop {
   0% { transform: translate(-50%, -50%) scale(.2); opacity: 0; }
   70% { transform: translate(-50%, -50%) scale(1.12); opacity: 1; }
   100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
 }
+
+.registro { display: flex; flex-wrap: wrap; gap: 5px; min-height: 28px; align-content: flex-start; }
+.bola {
+  min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center;
+  background: var(--surface); border: 1px solid var(--border-soft); font-size: 12px; color: var(--muted);
+}
+.bola.ultima { background: var(--prim-dim); border-color: var(--prim); color: var(--prim-2); font-weight: 700; }
+.vacio { font-size: 12px; color: var(--faint); font-style: italic; }
 
 /* Cartón de papel: se ve como el cartón físico de salón, no como una tabla. */
 .cartones { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
@@ -647,121 +573,27 @@ onUnmounted(() => {
 }
 
 /* Variante C (elegida por Peter): en pantallas chicas la tómbola se achica a
-   104 px y se pone arriba del cartón (el registro de bolillas se sacó: era
-   redundante con el tablero 1-75), el cartón ocupa el ancho completo con celdas
-   altas y el bolillero queda como tira: entra todo sin scrollear. */
+   104 px y se pone a la par del registro, el cartón ocupa el ancho completo con
+   celdas altas y el bolillero queda como tira: entra todo sin scrollear. */
 @media (max-width: 620px) {
-  .bingo { gap: 6px; }
-  .bingo-head { gap: 8px; padding: 5px 10px; font-size: 11px; }
-  .bingo-cuerpo { flex-direction: column; gap: 6px; }
-  .zap { flex: 1 1 auto; flex-direction: row; align-items: center; gap: 8px; width: 100%; }
-  .tombola { width: 92px; height: 92px; margin: 0; flex: 0 0 auto; }
-  .bola-grande { min-width: 48px; height: 48px; font-size: 14px; }
-  .jerga { font-size: 10.5px; }
-  .zona { gap: 6px; }
-  .cartones { grid-template-columns: 1fr; gap: 6px; }
-  .carton { padding: 7px; }
-  .carton-head { font-size: 11px; margin-bottom: 4px; }
-  .carton { display: flex; flex-direction: column; gap: 3px; }
-  .cab { gap: 3px; margin-bottom: 0; }
-  .cab span { font-size: 12px; }
-  .fila { gap: 3px; }
-  .celda { height: 40px; font-size: 15px; border-radius: 4px; }
-  .celda.libre { font-size: 15px; }
-  .tablero { gap: 2px; }
-  .casilla { height: 20px; font-size: 10px; border-radius: 4px; }
-  /* Los tres botones en una fila: antes cada uno ocupaba una linea entera. */
-  .controles { gap: 6px; }
-  .controles .btn { flex: 1 1 0; min-width: 0; padding: 8px 4px; font-size: 11.5px; }
-  .selector { gap: 5px; }
-  .selector button { width: 34px; height: 30px; }
-  .paytable { font-size: 10.5px; }
-  /* La voz como tira de una fila scrolleable, no dos filas de chips. */
-  .voz { flex-wrap: nowrap; gap: 6px; padding: 6px 8px; overflow-x: auto; }
-  .voz-etq { flex: none; font-size: 10px; }
-  .voz-chips { flex-wrap: nowrap; width: auto; gap: 5px; }
-  .voz-chip, .voz-probar { padding: 4px 9px; font-size: 11px; flex: none; }
-}
-
-
-/* Tablet / PC chica: el carton necesita el ancho completo, asi que la tombola
-   pasa a una fila arriba del carton (igual que en el telefono, con tamanos
-   intermedios). */
-@media (min-width: 621px) and (max-width: 900px) {
+  .bingo { gap: 8px; }
+  .bingo-head { gap: 10px; padding: 6px 10px; font-size: 11.5px; }
   .bingo-cuerpo { flex-direction: column; gap: 8px; }
-  .zap { flex: 1 1 auto; flex-direction: row; align-items: center; gap: 12px; width: 100%; }
-  .tombola { margin: 0; flex: 0 0 auto; }
-  .cartones { grid-template-columns: repeat(auto-fit, minmax(240px, 320px)); }
-  .celda { height: 38px; }
-  .casilla { height: 22px; }
-}
-
-/* Pantallas bajas: carton y tablero mas finos para que entre la jugada. */
-@media (max-height: 820px) {
-  .bingo-head { padding: 5px 10px; font-size: 11px; }
-  .celda { height: 34px; font-size: 14px; }
-  .casilla { height: 20px; font-size: 10px; }
-  .controles .btn { min-height: 38px; padding: 8px 6px; font-size: 12px; }
-  .voz { flex-wrap: nowrap; gap: 6px; overflow-x: auto; }
-  .voz-chips { flex-wrap: nowrap; }
-  .voz-chip, .voz-probar { flex: none; }
-}
-
-/* Celular en horizontal: aca si entra todo. Se usa el ancho (carton a la
-   izquierda, tablero 1-N a la derecha) en vez de apilar y obligar al scroll
-   vertical que Peter reclamo. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .bingo { gap: 5px; }
-  .bingo-head { padding: 3px 10px; font-size: 10px; gap: 7px; }
-  .bingo-cuerpo { flex-direction: row; gap: 8px; align-items: flex-start; }
-  .zap { flex: 0 0 auto; width: auto; flex-direction: column; align-items: center; gap: 6px; }
-  .tombola { width: 72px; height: 72px; margin: 0; }
-  .bola-grande { min-width: 40px; height: 40px; font-size: 12px; }
-  .jerga { display: none; }
-  .zona { flex-direction: row; gap: 8px; align-items: flex-start; }
-  .cartones { grid-template-columns: minmax(0, 320px); gap: 6px; }
-  .carton { padding: 6px; }
-  .carton-head { font-size: 10.5px; margin-bottom: 3px; }
-  .cab span { font-size: 10px; letter-spacing: .12em; }
-  .celda { height: 28px; font-size: 12.5px; }
-  .celda.libre { font-size: 13px; }
-  .tablero { flex: 1 1 auto; min-width: 0; gap: 2px; }
-  .casilla { height: 13px; font-size: 8.5px; border-radius: 3px; }
-  .controles { gap: 5px; }
-  .controles .btn { padding: 6px 4px; font-size: 10.5px; }
-  .selector button { width: 30px; height: 26px; }
-  .voz { padding: 4px 8px; gap: 5px; }
-  .voz-etq { font-size: 9px; }
-  .voz-chip, .voz-probar { padding: 2px 7px; font-size: 9.5px; }
-}
-
-/* En horizontal, los botones de accion y la voz comparten una sola fila para no
-   sumar altura. */
-.pie { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.pie > .controles { flex: 1 1 100%; }
-.pie > .voz { flex: 1 1 auto; min-width: 0; }
-
-@media (orientation: landscape) and (max-height: 500px) {
-  .pie { gap: 5px; flex-wrap: wrap; align-items: center; }
-  /* Con ronda abierta: botones y voz comparten la fila. En la jugada nueva el
-     selector necesita el ancho completo y envuelve solo. */
-  .pie > .controles { flex: 0 0 auto; flex-wrap: nowrap; }
-  .pie > .controles:has(.selector) { flex: 1 1 100%; flex-wrap: wrap; }
-  .pie > .controles .btn { flex: 0 0 auto; }
-  .pie > .voz { flex: 1 1 auto; min-width: 0; }
-}
-
-/* Escritorio/tablet ancha: con UN solo carton sobra ancho y falta alto, asi que
-   carton y tablero se ponen uno al lado del otro. Con dos o mas cartones no:
-   el carril queda angosto, los cartones se apilan en torre y el tablero se
-   aplasta; ahi conviene que los cartones usen todo el ancho en fila y el tablero
-   quede como tira debajo. */
-@media (min-width: 901px) {
-  .zona:has(.cartones.n1) { flex-direction: row; align-items: flex-start; gap: 14px; }
-  .zona:has(.cartones.n1) .cartones { flex: 0 0 auto; grid-template-columns: minmax(210px, 320px); }
-  .zona:has(.cartones.n1) .tablero { flex: 1 1 auto; min-width: 0; }
+  .zap { flex: 1 1 auto; flex-direction: row; align-items: center; gap: 10px; width: 100%; }
+  .tombola { width: 104px; height: 104px; margin: 0; flex: 0 0 auto; }
+  .bola-grande { min-width: 52px; height: 52px; font-size: 15px; }
+  .registro { flex: 1 1 auto; gap: 4px; }
+  .bola { min-width: 24px; height: 24px; padding: 0 5px; font-size: 11px; }
+  .zona { gap: 8px; }
+  .cartones { grid-template-columns: 1fr; gap: 8px; }
+  .carton { padding: 8px; }
+  .celda { height: 44px; font-size: 16px; border-radius: 4px; }
+  .cab span { font-size: 13px; }
+  .casilla { height: 24px; font-size: 10.5px; }
+  .controles .btn { flex: 1 1 100%; }
+  .voz { padding: 6px 8px; }
+  .voz-chips { width: 100%; }
 }
 
 .error-text { color: #f87171; font-size: 12px; margin: 0; }
-.aviso-reanudar { color: #fbbf24; font-size: 12px; margin: 0; }
 </style>

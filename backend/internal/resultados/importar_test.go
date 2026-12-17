@@ -109,6 +109,50 @@ func TestImportadorAplicaYPaga(t *testing.T) {
 	}
 }
 
+func TestImportadorImportaSorteoAntiguo(t *testing.T) {
+	db := abrirDB(t)
+	loteria := models.Loteria{Codigo: "LNA", Nombre: "Lotería Nacional", LongitudNum: 2,
+		MaxNumeros: 3, Multiplicador: 50, Activa: true, TablaPremios: `{"1":2}`}
+	if err := db.Create(&loteria).Error; err != nil {
+		t.Fatalf("loteria: %v", err)
+	}
+	zona := time.FixedZone("CR", -6*3600)
+	// 40 días atrás: el importador no puede omitirlo por un horizonte de días.
+	antiguo := time.Now().In(zona).AddDate(0, 0, -40)
+	fecha := time.Date(antiguo.Year(), antiguo.Month(), antiguo.Day(), 19, 0, 0, 0, zona)
+	sorteo := models.Sorteo{LoteriaID: loteria.ID, Titulo: "Lotería Nacional · Sorteo",
+		Fecha: fecha, Estado: models.SorteoAbierto}
+	if err := db.Create(&sorteo).Error; err != nil {
+		t.Fatalf("sorteo: %v", err)
+	}
+	user := models.User{Nombre: "Prueba", Email: "p@prueba-old.test", Rol: models.RolCliente, Saldo: 1000}
+	if err := db.Create(&user).Error; err != nil {
+		t.Fatalf("user: %v", err)
+	}
+	apuesta := models.Apuesta{UserID: user.ID, SorteoID: sorteo.ID, Numeros: []int{76},
+		Monto: 100, Estado: models.ApuestaPendiente}
+	if err := db.Create(&apuesta).Error; err != nil {
+		t.Fatalf("apuesta: %v", err)
+	}
+
+	fuente := &fuenteFalsa{juego: "LNA", resultados: map[string][]Resultado{
+		fecha.Format("2006-01-02"): {{Juego: "LN", SorteoNum: "1", Numeros: []int{76, 46, 10}}},
+	}}
+	imp := NuevoImportador(db, []Proveedor{fuente}, nil)
+	res := imp.ImportarLoteria(context.Background(), loteria)
+	if res.Aplicados != 1 {
+		t.Fatalf("aplicados=%d errores=%v", res.Aplicados, res.Errores)
+	}
+
+	var ap models.Apuesta
+	if err := db.First(&ap, apuesta.ID).Error; err != nil {
+		t.Fatalf("apuesta: %v", err)
+	}
+	if ap.Estado != models.ApuestaPagada || ap.Premio != 5000 {
+		t.Errorf("apuesta=%+v, quería pagada con premio 5000", ap)
+	}
+}
+
 func TestImportadorRespetaElTurno(t *testing.T) {
 	db := abrirDB(t)
 	loteria := models.Loteria{Codigo: "NT", Nombre: "Nuevos Tiempos", LongitudNum: 2,
@@ -209,5 +253,3 @@ func TestImportadorRespaldoCuandoElPrimarioFalla(t *testing.T) {
 		t.Errorf("fuente=%s, quería respaldo", res.Fuente)
 	}
 }
-
-

@@ -14,13 +14,10 @@ import (
 // Importador cruza los sorteos abiertos de la base con los resultados que
 // publican las fuentes y, cuando hay coincidencia, graba el resultado y paga.
 type Importador struct {
-	db         *gorm.DB
+	db          *gorm.DB
 	proveedores []Proveedor
-	logger     *log.Logger
-	zona       *time.Location
-	// Ventana hacia atrás: solo se intenta importar sorteos de los últimos N
-	// días, para no estar consultando fechas viejas todo el tiempo.
-	ventanaDias int
+	logger      *log.Logger
+	zona        *time.Location
 }
 
 func NuevoImportador(db *gorm.DB, proveedores []Proveedor, logger *log.Logger) *Importador {
@@ -31,16 +28,16 @@ func NuevoImportador(db *gorm.DB, proveedores []Proveedor, logger *log.Logger) *
 	if err != nil {
 		zona = time.FixedZone("CR", -6*3600)
 	}
-	return &Importador{db: db, proveedores: proveedores, logger: logger, zona: zona, ventanaDias: 15}
+	return &Importador{db: db, proveedores: proveedores, logger: logger, zona: zona}
 }
 
 type Resumen struct {
-	Loteria    string   `json:"loteria"`
-	Fuente     string   `json:"fuente"`
-	Encontrados int     `json:"encontrados"`
-	Aplicados  int      `json:"aplicados"`
-	Omitidos   int      `json:"omitidos"`
-	Errores    []string `json:"errores,omitempty"`
+	Loteria     string   `json:"loteria"`
+	Fuente      string   `json:"fuente"`
+	Encontrados int      `json:"encontrados"`
+	Aplicados   int      `json:"aplicados"`
+	Omitidos    int      `json:"omitidos"`
+	Errores     []string `json:"errores,omitempty"`
 }
 
 // proveedoresPara devuelve todas las fuentes que cubren un juego, en orden: la
@@ -67,9 +64,11 @@ func (i *Importador) ImportarLoteria(ctx context.Context, loteria models.Loteria
 	res.Fuente = ps[0].Nombre()
 
 	var sorteos []models.Sorteo
-	corte := time.Now().In(i.zona).AddDate(0, 0, -i.ventanaDias)
+	// No se limita la fecha por un horizonte: un sorteo abierto con meses de
+	// atraso sigue teniendo apuestas pendientes que pagar. El calendario se
+	// regenera hacia atrás solo para crear los sorteos que faltaban.
 	if err := i.db.Preload("Loteria").
-		Where("loteria_id = ? AND estado = ? AND fecha >= ?", loteria.ID, models.SorteoAbierto, corte).
+		Where("loteria_id = ? AND estado = ?", loteria.ID, models.SorteoAbierto).
 		Order("fecha asc").Find(&sorteos).Error; err != nil {
 		res.Errores = append(res.Errores, err.Error())
 		return res

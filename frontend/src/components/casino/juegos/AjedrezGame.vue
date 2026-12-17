@@ -382,8 +382,10 @@ onMounted(() => {
     </div>
 
     <div class="tablero-wrap">
-      <div v-for="r in 8" :key="'r' + r" class="co co-rank" :style="{ gridRow: r + 1, gridColumn: 1 }">{{ 9 - r }}</div>
-      <div v-for="c in 8" :key="'f' + c" class="co co-file" :style="{ gridRow: 10, gridColumn: c + 1 }">{{ String.fromCharCode(96 + c) }}</div>
+      <div v-for="r in 8" :key="'r' + r" class="co co-rank" :style="{ gridRow: r + 1, gridColumn: 1 }">{{ nombreDe(r - 1, 0).slice(1) }}</div>
+      <div v-for="r in 8" :key="'rt' + r" class="co co-rank" :style="{ gridRow: r + 1, gridColumn: 10 }">{{ nombreDe(r - 1, 0).slice(1) }}</div>
+      <div v-for="c in 8" :key="'f' + c" class="co co-file" :style="{ gridRow: 10, gridColumn: c + 1 }">{{ nombreDe(0, c - 1)[0] }}</div>
+      <div v-for="c in 8" :key="'ft' + c" class="co co-file" :style="{ gridRow: 1, gridColumn: c + 1 }">{{ nombreDe(0, c - 1)[0] }}</div>
       <div class="tablero">
         <div v-for="(fila, r) in filas" :key="r" class="fila">
           <div
@@ -551,13 +553,21 @@ onMounted(() => {
     "extra extra";
   gap: 10px;
   align-items: start;
+  /* Texto y bordes del panel salen del tema casino (--tm-*), no de colores
+     fijos: así premium, clasico, neon, tropical, medianoche y rubi no cambian
+     el aspecto por defecto pero sí el conjunto. */
+  --text: var(--tm-text, #eef3f0);
+  --muted: color-mix(in srgb, var(--text) 78%, transparent);
+  --faint: color-mix(in srgb, var(--text) 58%, transparent);
+  --gold: var(--tm-accent, #e8ce7a);
 }
 .ajedrez-head { grid-area: head; }
 .modos { grid-area: modos; }
 .ajedrez-head {
   display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
   padding: 10px 12px; border-radius: 12px;
-  background: rgba(3, 16, 12, .75); border: 1px solid rgba(232, 206, 122, .35);
+  background: color-mix(in srgb, var(--tm-panel, #07110d) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tm-panel-border, #234a3a) 85%, transparent);
 }
 .contador { display: flex; flex-direction: column; gap: 1px; min-width: 64px; }
 .contador .etq { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
@@ -568,17 +578,21 @@ onMounted(() => {
 
 .modos { display: flex; gap: 6px; flex-wrap: wrap; }
 .modo {
-  flex: 1 1 120px; padding: 7px 10px; border-radius: 10px; cursor: pointer;
-  background: rgba(16, 185, 129, .08); border: 1px solid rgba(16, 185, 129, .3);
-  color: var(--muted); font-family: var(--display); font-size: 13px;
-}
-.modo.activa { background: rgba(16, 185, 129, .22); border-color: var(--gold); color: var(--text); }
+    flex: 1 1 120px; padding: 7px 10px; border-radius: 10px; cursor: pointer;
+    background: color-mix(in srgb, var(--tm-chip-on, #c9a227) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--tm-chip-on, #c9a227) 38%, transparent);
+    color: var(--muted); font-family: var(--display); font-size: 13px;
+  }
+  .modo.activa {
+    background: color-mix(in srgb, var(--tm-chip-on, #c9a227) 26%, transparent);
+    border-color: var(--gold); color: var(--text);
+  }
 .colores { display: flex; gap: 6px; flex: 1 1 100%; }
 
 .tablero-wrap {
   grid-area: board;
   display: grid;
-  grid-template-columns: 22px repeat(8, minmax(0, 1fr));
+  grid-template-columns: 22px repeat(8, minmax(0, 1fr)) 22px;
   grid-template-rows: 24px repeat(8, minmax(0, 1fr)) 24px;
   width: 100%;
   max-width: 440px;
@@ -594,8 +608,8 @@ onMounted(() => {
   grid-template-rows: repeat(8, minmax(0, 1fr));
   border-radius: 12px;
   overflow: hidden;
-  border: 2px solid rgba(232, 206, 122, .45);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  border: 2px solid color-mix(in srgb, var(--tm-accent, #e8ce7a) 55%, transparent);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--tm-panel, #07110d) 45%, transparent);
 }
 .fila { display: contents; }
 .celda { aspect-ratio: auto; display: grid; place-items: center; position: relative; }
@@ -604,32 +618,34 @@ onMounted(() => {
 .celda.oscura { background: var(--tm-board-dark, #0f9d6b); }
 .celda.tactil { cursor: pointer; }
 .celda.seleccionada { box-shadow: inset 0 0 0 3px var(--gold); }
-.celda.ultimo { box-shadow: inset 0 0 0 3px rgba(232, 206, 122, .8); }
-.celda.resalta-ganador { box-shadow: inset 0 0 0 3px var(--gold), inset 0 0 18px rgba(245, 185, 66, .8); }
+.celda.ultimo { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--gold, #e8ce7a) 80%, transparent); }
+.celda.resalta-ganador { box-shadow: inset 0 0 0 3px var(--gold), inset 0 0 18px color-mix(in srgb, var(--gold, #f5b942) 80%, transparent); }
 /* Coordenadas a-h / 1-8: fuera del tablero, en la retícula del contenedor. */
 .co {
   display: grid;
   place-items: center;
-  font-size: clamp(11px, 3vw, 15px);
+  font-size: clamp(12px, 3.4vw, 16px);
   font-weight: 700;
   font-family: var(--display);
   line-height: 1;
-  color: var(--muted);
+  color: var(--text);
+  opacity: .95;
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--tm-panel, #07110d) 70%, transparent);
   user-select: none;
 }
 .celda .pieza {
   display: grid; place-items: center; width: 88%; height: 88%;
   position: relative; z-index: 1;
 }
-.celda .pieza svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
-/* Las piezas negras llevan un halo claro: se leen aunque la casilla sea oscura. */
-.celda .pieza.negra svg { filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, .9)) drop-shadow(0 2px 2px rgba(0, 0, 0, .5)); }
+.celda .pieza :deep(svg) { display: block; width: 100%; height: 100%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
+/* Las piezas negras llevan un halo claro más grueso: se leen aunque la casilla sea oscura. */
+.celda .pieza.negra :deep(svg) { filter: drop-shadow(0 0 2.5px rgba(255, 255, 255, .95)) drop-shadow(0 0 8px rgba(255, 255, 255, .55)) drop-shadow(0 2px 2px rgba(0, 0, 0, .55)); }
 .celda .dot {
   position: absolute; width: 28%; height: 28%; border-radius: 50%;
-  background: rgba(3, 16, 12, .45); z-index: 3;
+  background: color-mix(in srgb, var(--tm-panel, #07110d) 45%, transparent); z-index: 3;
 }
 .celda .dot.captura {
-  background: transparent; border: 3px solid rgba(3, 16, 12, .5);
+  background: transparent; border: 3px solid color-mix(in srgb, var(--tm-panel-border, #234a3a) 50%, transparent);
   width: 82%; height: 82%; border-radius: 999px;
 }
 
@@ -637,20 +653,36 @@ onMounted(() => {
 
 .controles { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; grid-area: controls; }
 .controles .btn { flex: 1 1 140px; }
-.btn-opcion { background: rgba(16, 185, 129, .12); border: 1px solid rgba(16, 185, 129, .4); color: var(--text); font-family: var(--display); }
-.btn-opcion:hover { background: rgba(16, 185, 129, .22); }
-.btn-opcion.resalta-ganador { border-color: var(--gold); box-shadow: 0 0 14px rgba(245, 185, 66, .6); }
-.paytable { flex: 1 1 100%; margin: 0; text-align: center; font-size: 11px; color: var(--faint); line-height: 1.5; }
-.ayuda { flex: 1 1 100%; margin: 0; text-align: center; font-size: 11.5px; color: var(--faint); }
-.ayuda b { color: var(--text); }
-.aviso { flex: 1 1 100%; text-align: center; font-size: 12px; color: var(--faint); font-style: italic; }
-.rtp { display: flex; justify-content: center; align-items: baseline; gap: 6px; flex-wrap: wrap; margin: 0; font-size: 12px; color: var(--muted); grid-area: rtp; }
-.rtp b { color: var(--text); }
-.rtp small { color: var(--faint); font-size: 11px; }
+.btn-opcion {
+    background: color-mix(in srgb, var(--tm-chip-on, #c9a227) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--tm-chip-on, #c9a227) 45%, transparent);
+    color: var(--text); font-family: var(--display);
+  }
+  .btn-opcion:hover { background: color-mix(in srgb, var(--tm-chip-on, #c9a227) 26%, transparent); }
+  .btn-opcion.resalta-ganador {
+    border-color: var(--gold);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--gold, #f5b942) 60%, transparent);
+  }
+  .paytable { flex: 1 1 100%; margin: 0; text-align: center; font-size: 11px; color: var(--faint); line-height: 1.5; }
+  .ayuda { flex: 1 1 100%; margin: 0; text-align: center; font-size: 11.5px; color: var(--faint); }
+  .ayuda b { color: var(--text); }
+  .aviso { flex: 1 1 100%; text-align: center; font-size: 12px; color: var(--faint); font-style: italic; }
+  .rtp { display: flex; justify-content: center; align-items: baseline; gap: 6px; flex-wrap: wrap; margin: 0; font-size: 12px; color: var(--muted); grid-area: rtp; }
+  .rtp b { color: var(--text); }
+  .rtp small { color: var(--faint); font-size: 11px; }
 
-.resultado { text-align: center; padding: 10px; border-radius: 10px; background: rgba(0,0,0,.3); border: 1px solid var(--border-soft); font-size: 14px; color: var(--muted); grid-area: extra; }
-.resultado.gana { background: var(--prim-dim); border-color: rgba(16,185,129,.35); color: var(--prim-2); font-weight: 700; }
-.error-text { color: #f87171; font-size: 12px; margin: 0; grid-area: extra; }
+  .resultado {
+    text-align: center; padding: 10px; border-radius: 10px;
+    background: color-mix(in srgb, var(--tm-panel, #07110d) 82%, transparent);
+    border: 1px solid color-mix(in srgb, var(--tm-panel-border, #234a3a) 85%, transparent); font-size: 14px; color: var(--muted);
+    grid-area: extra;
+  }
+  .resultado.gana {
+    background: var(--tm-chip-on, #c9a227);
+    border-color: var(--tm-chip-on, #c9a227);
+    color: var(--tm-chip-on-text, #1a1405); font-weight: 700;
+  }
+  .error-text { color: #f87171; font-size: 12px; margin: 0; grid-area: extra; }
 
 /* En pantallas estrechas el tablero queda solo y los controles van debajo,
    para que el cartón no quede escondido bajo la cabecera. */

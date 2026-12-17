@@ -23,15 +23,15 @@ func TestSeedCasino(t *testing.T) {
 	if err := db.Table("casino_juegos").Count(&total).Error; err != nil {
 		t.Fatalf("contar: %v", err)
 	}
-	if total != 48 {
-		t.Fatalf("se esperaban 48 juegos, hay %d", total)
+	if total != 47 {
+		t.Fatalf("se esperaban 47 juegos, hay %d", total)
 	}
 
 	var activos int64
 	if err := db.Table("casino_juegos").Where("activo = ?", true).Count(&activos).Error; err != nil {
 		t.Fatalf("contar activos: %v", err)
 	}
-	if activos != 48 {
+	if activos != 47 {
 		t.Fatalf("los juegos deberian quedar activos, hay %d", activos)
 	}
 

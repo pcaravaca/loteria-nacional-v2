@@ -328,53 +328,38 @@ const guias: Partial<Record<string, Guia>> = {
   },
   'pinball-neon': {
     pasos: [
-      { t: 'Definí el monto', d: 'Mínimo según el juego.' },
-      { t: 'Lanzá la bola', d: 'Mantené el impulsor para cargar y soltá: cuanta más carga, más lejos llega la bola.' },
-      { t: 'Usá las paletas', d: 'Flechas o Z/M, o los botones en pantalla. Son 3 bolas por jugada.' },
-      { t: 'Cobrar', d: 'Los puntos de bumpers y slingshots definen el tramo del multiplicador.' },
+      { t: 'Elegí la fuerza', d: 'Suave: 4 rebotes y premio chico. Media: 7 rebotes. Fuerte: 10 rebotes y el premio más alto.' },
+      { t: 'Lanzá la bola', d: 'Cada rebote sale del sorteo: par = izquierda, impar = derecha.' },
+      { t: 'Cobrar', d: 'La tronera en la que cae la bola define el multiplicador.' },
     ],
     premios: [
-      { etq: '900 puntos', mult: 'x1' }, { etq: '1500 puntos', mult: 'x2' },
-      { etq: '2400 puntos', mult: 'x3' }, { etq: '3600 puntos', mult: 'x5' },
-      { etq: '5000 puntos', mult: 'x7' },
+      { etq: 'Suave (4 rebotes)', mult: 'hasta x4' },
+      { etq: 'Media (7 rebotes)', mult: 'hasta x17' },
+      { etq: 'Fuerte (10 rebotes)', mult: 'hasta x10' },
     ],
   },
   'pinball-clasico': {
     pasos: [
-      { t: 'Definí el monto', d: 'Mínimo según el juego.' },
-      { t: 'Lanzá la bola', d: 'Mantené el impulsor para cargar y soltá: cuanta más carga, más lejos llega la bola.' },
-      { t: 'Usá las paletas', d: 'Flechas o Z/M, o los botones en pantalla. Son 3 bolas por jugada.' },
-      { t: 'Cobrar', d: 'Los puntos de bumpers y slingshots definen el tramo del multiplicador.' },
+      { t: 'Elegí la fuerza', d: 'Suave: 4 rebotes. Media: 7 rebotes. Fuerte: 10 rebotes con más dispersión.' },
+      { t: 'Lanzá la bola', d: 'Cada rebote sale del sorteo: par = izquierda, impar = derecha.' },
+      { t: 'Cobrar', d: 'La tronera en la que cae la bola define el multiplicador.' },
     ],
     premios: [
-      { etq: '900 puntos', mult: 'x1' }, { etq: '1500 puntos', mult: 'x2' },
-      { etq: '2400 puntos', mult: 'x3' }, { etq: '3600 puntos', mult: 'x5' },
-      { etq: '5000 puntos', mult: 'x7' },
+      { etq: 'Suave (4 rebotes)', mult: 'hasta x3' },
+      { etq: 'Media (7 rebotes)', mult: 'hasta x12' },
+      { etq: 'Fuerte (10 rebotes)', mult: 'hasta x12' },
     ],
   },
   'plinko-premium': {
     pasos: [
-      { t: 'Definí el monto', d: 'Mínimo según el juego.' },
-      { t: 'Lanzá la bola', d: 'Mantené el impulsor para cargar y soltá: cuanta más carga, más lejos llega la bola.' },
-      { t: 'Usá las paletas', d: 'Flechas o Z/M, o los botones en pantalla. Son 3 bolas por jugada.' },
-      { t: 'Cobrar', d: 'Los puntos de bumpers y slingshots definen el tramo del multiplicador.' },
+      { t: 'Elegí la fuerza', d: 'Suave: 6 rebotes. Media: 9 rebotes. Fuerte: 12 rebotes y el premio más alto.' },
+      { t: 'Lanzá la bola', d: 'La bola cae por los pinchos; cada rebote sale del sorteo.' },
+      { t: 'Cobrar', d: 'La tronera en la que cae la bola define el multiplicador.' },
     ],
     premios: [
-      { etq: '900 puntos', mult: 'x1' }, { etq: '1500 puntos', mult: 'x2' },
-      { etq: '2400 puntos', mult: 'x3' }, { etq: '3600 puntos', mult: 'x5' },
-      { etq: '5000 puntos', mult: 'x7' },
-    ],
-  },
-  'mina-de-oro': {
-    pasos: [
-      { t: 'Elegí la profundidad', d: 'Suave: 4 filas. Media: 5. Fuerte: 6 y el premio más alto.' },
-      { t: 'Entrá a la mina', d: 'El camino baja una columna por fila; tres minas esperan en cada una.' },
-      { t: 'Cobrar', d: 'Cada fila superada sube el multiplicador. Si pisás una mina, perdés todo.' },
-    ],
-    premios: [
-      { etq: 'Suave (4 filas)', mult: 'hasta x8' },
-      { etq: 'Media (5 filas)', mult: 'hasta x10' },
-      { etq: 'Fuerte (6 filas)', mult: 'hasta x18' },
+      { etq: 'Suave (6 rebotes)', mult: 'hasta x6' },
+      { etq: 'Media (9 rebotes)', mult: 'hasta x20' },
+      { etq: 'Fuerte (12 rebotes)', mult: 'hasta x11' },
     ],
   },
 }
@@ -458,7 +443,7 @@ function repetir() {
 </script>
 
 <template>
-  <Modal :titulo="''" ancho="lg" mostrar-cerrar @cerrar="emit('cerrar')">
+  <Modal :titulo="juego.nombre" :sub="juego.descripcion" ancho="lg" mostrar-cerrar @cerrar="emit('cerrar')">
     <div class="casino-modal" :data-tema="auth.temaCasino" :style="{ zoom: zoom / 100 }">
       <div class="tema-marquesina">
         <b>{{ juego.nombre }}</b>
@@ -696,7 +681,18 @@ function repetir() {
 
 /* En pantallas chicas el tablero manda: se saca el arte decorativo y se compactan
    los controles para que el cartón o la mesa queden visibles sin scrollear. */
-
+@media (max-width: 640px) {
+  .casino-modal { gap: 8px; }
+  .tema-marquesina { padding: 5px 10px; font-size: 11px; }
+  .tema-marquesina > span { display: none; }
+  .step { width: 32px; height: 32px; font-size: 15px; }
+  .monto { padding: 5px; }
+  .monto strong { font-size: 17px; }
+  .rapidos { gap: 5px; }
+  .rapidos .chip { padding: 4px 8px; font-size: 11px; }
+  .saldo { font-size: 11px; }
+  .hero { display: none; }
+}
 .casino-modal > div { min-width: 0; }
 .rapidos { flex-wrap: wrap; }
 /* Controles compactos: cuanto menos ocupen, mas lugar tiene el tablero. */
@@ -778,65 +774,4 @@ function repetir() {
 .acciones-resultado { display: flex; gap: 10px; justify-content: flex-end; }
 .nota { font-size: 11px; color: var(--faint); text-align: center; }
 .hash { font-family: ui-monospace, monospace; }
-
-@media (max-width: 640px) {
-  .casino-modal { gap: 6px; }
-  /* El encabezado (titulo/sub) se saca: la marquesina ya identifica el juego y
-     el carton necesita esos ~120 px. */
-  .tema-marquesina {
-    padding: 5px 10px; font-size: 10.5px; letter-spacing: .08em;
-    gap: 6px; row-gap: 3px; border-radius: 10px; flex-wrap: nowrap;
-  }
-  .tema-marquesina > b { font-size: 11px; }
-  .tema-marquesina > span { display: none; }
-  .zoom-ctl button { padding: 1px 6px; font-size: 11px; }
-  .zoom-ctl .zoom-val { min-width: 38px; }
-  .btn-pantalla { width: 27px; height: 24px; }
-  .apuesta { gap: 6px; }
-  .step { width: 30px; height: 30px; font-size: 14px; }
-  .monto { padding: 4px 6px; }
-  .monto strong { font-size: 16px; }
-  .rapidos { gap: 5px; }
-  .rapidos .chip { padding: 4px 7px; font-size: 10.5px; }
-  .saldo { font-size: 11px; }
-  .hero { display: none; }
-  /* En el telefono la guia y la nota ya no caben: el carton y el tablero
-     mandan. La guia sigue disponible en pantallas grandes. */
-  .guia-detalle, .nota { display: none; }
-}
-
-/* Tablet y PC chica: el modal base solo se compacta en <=640 px; aca baja la
-   marquesina, la apuesta y los montos rapidos para que el tablero gane lugar. */
-@media (min-width: 641px) and (max-width: 1100px) {
-  .casino-modal { gap: 8px; }
-  .tema-marquesina { padding: 6px 12px; font-size: 11.5px; letter-spacing: .08em; }
-  .apuesta { gap: 8px; }
-  .monto { padding: 6px; }
-  .rapidos { gap: 6px; }
-  .rapidos .chip { padding: 5px 9px; font-size: 11.5px; }
-}
-
-/* Pantallas bajas (portatil chico): achicar tambien el tablero del juego. */
-@media (max-height: 820px) {
-  .guia-detalle { display: none; }
-  .nota { display: none; }
-}
-
-/* Celular en horizontal: el alto escasea (390-420 px) y sobra ancho. Se
-   compacta la marquesina, la apuesta y los montos rapidos para dejarle lugar
-   al tablero; el bingo adentro ordena carton y tablero en columnas. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .casino-modal { gap: 5px; }
-  .tema-marquesina { padding: 4px 10px; font-size: 10.5px; letter-spacing: .06em; }
-  .zoom-ctl button { padding: 0 5px; font-size: 10.5px; }
-  .zoom-ctl .zoom-val { min-width: 32px; }
-  .btn-pantalla { width: 24px; height: 22px; }
-  .apuesta { gap: 5px; }
-  .step { width: 26px; height: 26px; font-size: 13px; }
-  .monto { padding: 4px 6px; }
-  .monto strong { font-size: 14px; }
-  .rapidos { gap: 5px; }
-  .rapidos .chip { padding: 3px 7px; font-size: 10.5px; }
-  .guia-detalle, .nota { display: none; }
-}
 </style>

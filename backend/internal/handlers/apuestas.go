@@ -1,9 +1,7 @@
 package handlers
 
 import (
-	"crypto/rand"
 	"fmt"
-	"math/big"
 	"net/http"
 	"strconv"
 	"strings"
@@ -26,9 +24,8 @@ func NewApuestasHandler(db *gorm.DB, cfg *config.Config) *ApuestasHandler {
 }
 
 type crearApuestaRequest struct {
-	SorteoID     uint  `json:"sorteo_id" binding:"required"`
-	Numeros      []int `json:"numeros" binding:"dive,min=0"`
-	BoletoTapado bool  `json:"boleto_tapado"`
+	SorteoID uint  `json:"sorteo_id" binding:"required"`
+	Numeros  []int `json:"numeros" binding:"required,min=1,dive,min=0"`
 }
 
 func (h *ApuestasHandler) Crear(c *gin.Context) {
@@ -38,8 +35,8 @@ func (h *ApuestasHandler) Crear(c *gin.Context) {
 		return
 	}
 
-	if !req.BoletoTapado && len(req.Numeros) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "elige al menos un numero"})
+	if len(req.Numeros) != uniqCount(req.Numeros) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "los numeros no pueden repetirse"})
 		return
 	}
 
@@ -65,30 +62,18 @@ func (h *ApuestasHandler) Crear(c *gin.Context) {
 	for i := 0; i < sorteo.Loteria.LongitudNum; i++ {
 		max *= 10
 	}
-	numeros := req.Numeros
-	if req.BoletoTapado {
-		if sorteo.Loteria.MaxNumeros < 1 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "esta loteria no permite boletos tapados"})
-			return
-		}
-		numeros = []int{numeroAleatorio(max)}
-	}
-	if len(numeros) != uniqCount(numeros) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "los numeros no pueden repetirse"})
-		return
-	}
-	for _, n := range numeros {
+	for _, n := range req.Numeros {
 		if n >= max {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "cada numero debe tener a lo sumo " + strconv.Itoa(sorteo.Loteria.LongitudNum) + " digitos"})
 			return
 		}
 	}
-	if len(numeros) > sorteo.Loteria.MaxNumeros {
+	if len(req.Numeros) > sorteo.Loteria.MaxNumeros {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "puedes jugar a lo sumo " + strconv.Itoa(sorteo.Loteria.MaxNumeros) + " numeros"})
 		return
 	}
 
-	monto := sorteo.Loteria.CostoNumero * int64(len(numeros))
+	monto := sorteo.Loteria.CostoNumero * int64(len(req.Numeros))
 
 	var user models.User
 	if err := h.db.First(&user, userID).Error; err != nil {
@@ -111,20 +96,17 @@ func (h *ApuestasHandler) Crear(c *gin.Context) {
 		return
 	}
 
-	var idApuesta uint
 	err := h.db.Transaction(func(tx *gorm.DB) error {
 		apuesta := models.Apuesta{
-			UserID:       userID,
-			SorteoID:     sorteo.ID,
-			BoletoTapado: req.BoletoTapado,
-			Numeros:      numeros,
-			Monto:        monto,
-			Estado:       models.ApuestaPendiente,
+			UserID:   userID,
+			SorteoID: sorteo.ID,
+			Numeros:  req.Numeros,
+			Monto:    monto,
+			Estado:   models.ApuestaPendiente,
 		}
 		if err := tx.Create(&apuesta).Error; err != nil {
 			return err
 		}
-		idApuesta = apuesta.ID
 		if err := tx.Model(&models.User{}).Where("id = ?", userID).
 			Update("saldo", gorm.Expr("saldo - ?", monto)).Error; err != nil {
 			return err
@@ -142,18 +124,12 @@ func (h *ApuestasHandler) Crear(c *gin.Context) {
 		return
 	}
 
-	RegistrarAccionJugador(h.db, c, userID, "apuesta_crear", "apuesta",
-		strconv.FormatUint(uint64(idApuesta), 10),
-		"sorteo="+strconv.FormatUint(uint64(sorteo.ID), 10)+" monto="+strconv.FormatInt(monto, 10)+
-			" numeros="+joinInts(numeros)+" tapado="+strconv.FormatBool(req.BoletoTapado))
-
 	var actualizado models.User
 	_ = h.db.First(&actualizado, userID)
 
 	c.JSON(http.StatusCreated, gin.H{
-		"id":     idApuesta,
-		"monto":  monto,
-		"saldo":  actualizado.Saldo,
+		"monto": monto,
+		"saldo": actualizado.Saldo,
 	})
 }
 
@@ -179,27 +155,7 @@ func (h *ApuestasHandler) Mias(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "no se pudieron cargar las apuestas"})
 		return
 	}
-	// El número de un boleto tapado solo se expone cuando el sorteo ya se
-	// calificó; antes, la API devuelve una lista vacía aunque la fila exista.
-	for i := range apuestas {
-		if apuestas[i].BoletoTapado && apuestas[i].Sorteo.Estado != models.SorteoPagado {
-			apuestas[i].Numeros = []int{}
-		}
-	}
 	respuestaPagina(c, apuestas, total, pagina, porPagina)
-}
-
-// numeroAleatorio devuelve un entero uniforme en [0, max). Para los boletos
-// tapados el número lo elige el sistema, nunca el jugador.
-func numeroAleatorio(max int) int {
-	if max <= 1 {
-		return 0
-	}
-	n, err := rand.Int(rand.Reader, big.NewInt(int64(max)))
-	if err != nil {
-		return 0
-	}
-	return int(n.Int64())
 }
 
 func uniqCount(nums []int) int {
