@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // Params son los parametros de la jugada que envia el cliente (su eleccion).
@@ -218,9 +219,23 @@ var ruletaCasillasEuropeas = func() []string {
 	return out
 }()
 
+var ruletaCasillasAmericanas = func() []string {
+	out := make([]string, 0, 38)
+	out = append(out, "0", "00")
+	for i := 1; i <= 36; i++ {
+		out = append(out, strconv.Itoa(i))
+	}
+	return out
+}()
+
 var ruletaRuedas = map[string]ruletaRueda{
 	"europea": {
 		Casillas: ruletaCasillasEuropeas,
+		Pleno:    35,
+		Color:    2,
+	},
+	"americana": {
+		Casillas: ruletaCasillasAmericanas,
 		Pleno:    35,
 		Color:    2,
 	},
@@ -248,6 +263,90 @@ func ruletaColorCasilla(modalidad, casilla string) string {
 	return ruletaColor(n)
 }
 
+// indicePleno resuelve la casilla de un pleno. Un numero string es la
+// etiqueta de la casilla (para que "00" sea la doble cero y no el indice 1);
+// un numero entero se interpreta como indice, que es la forma antigua de la
+// API y coincide con la etiqueta en la rueda europea.
+func indicePleno(rueda ruletaRueda, p Params) (int, error) {
+	v, ok := p["numero"]
+	if !ok {
+		return 0, fmt.Errorf("falta el parametro numero")
+	}
+	switch n := v.(type) {
+	case string:
+		for i, c := range rueda.Casillas {
+			if c == n {
+				return i, nil
+			}
+		}
+		return 0, fmt.Errorf("el numero debe ser una casilla de la rueda")
+	case float64:
+		if n >= 0 && n < float64(len(rueda.Casillas)) {
+			return int(n), nil
+		}
+	case int:
+		if n >= 0 && n < len(rueda.Casillas) {
+			return n, nil
+		}
+	case int64:
+		if n >= 0 && n < int64(len(rueda.Casillas)) {
+			return int(n), nil
+		}
+	}
+	return 0, fmt.Errorf("el numero debe ser una casilla de la rueda")
+}
+
+// numeroCasilla convierte "00" en 0 para las apuestas de rango; la etiqueta
+// original se conserva en Data.
+func numeroCasilla(casilla string) (int, bool) {
+	n, err := strconv.Atoi(casilla)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+func casillaEnRango(casilla string, min, max int) bool {
+	n, ok := numeroCasilla(casilla)
+	return ok && n >= min && n <= max
+}
+
+func numeroApuesta(p Params) (string, error) {
+	n, err := p.String("numero")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(n), nil
+}
+
+func columnaRueda(n int) int {
+	return (n-1)%3 + 1
+}
+
+func enDocean(n int, opcion string) bool {
+	switch opcion {
+	case "1", "1st 12", "primera", "1st":
+		return n >= 1 && n <= 12
+	case "2", "2nd 12", "segunda", "2nd":
+		return n >= 13 && n <= 24
+	case "3", "3rd 12", "tercera", "3rd":
+		return n >= 25 && n <= 36
+	}
+	return false
+}
+
+func enColumnan(n int, opcion string) bool {
+	switch opcion {
+	case "1", "1st col", "primera", "1st":
+		return columnaRueda(n) == 1
+	case "2", "2nd col", "segunda", "2nd":
+		return columnaRueda(n) == 2
+	case "3", "3rd col", "tercera", "3rd":
+		return columnaRueda(n) == 3
+	}
+	return false
+}
+
 func jugarRuleta(monto int64, draws []int, p Params) (Outcome, error) {
 	if len(draws) < 1 {
 		return Outcome{}, fmt.Errorf("sorteo incompleto")
@@ -269,14 +368,11 @@ func jugarRuleta(monto int64, draws []int, p Params) (Outcome, error) {
 	var mult int64
 	switch tipo {
 	case "pleno":
-		n, err := p.Int("numero")
+		idx, err := indicePleno(rueda, p)
 		if err != nil {
 			return Outcome{}, err
 		}
-		if n < 0 || n >= len(rueda.Casillas) {
-			return Outcome{}, fmt.Errorf("el numero debe estar entre 0 y %d", len(rueda.Casillas)-1)
-		}
-		if rueda.Casillas[n] == casilla {
+		if rueda.Casillas[idx] == casilla {
 			mult = rueda.Pleno
 		}
 	case "color":
@@ -289,6 +385,46 @@ func jugarRuleta(monto int64, draws []int, p Params) (Outcome, error) {
 		}
 		if c == color {
 			mult = rueda.Color
+		}
+	case "dozen":
+		opcion, err := numeroApuesta(p)
+		if err != nil {
+			return Outcome{}, err
+		}
+		if casillaEnRango(casilla, 1, 36) && enDocean(numero, opcion) {
+			mult = 3
+		}
+	case "columna":
+		opcion, err := numeroApuesta(p)
+		if err != nil {
+			return Outcome{}, err
+		}
+		if casillaEnRango(casilla, 1, 36) && enColumnan(numero, opcion) {
+			mult = 3
+		}
+	case "bajo":
+		opcion, err := numeroApuesta(p)
+		if err != nil {
+			return Outcome{}, err
+		}
+		if casillaEnRango(casilla, 1, 18) && (opcion == "1-18" || opcion == "18" || opcion == "bajo" || opcion == "low") {
+			mult = 2
+		}
+	case "alto":
+		opcion, err := numeroApuesta(p)
+		if err != nil {
+			return Outcome{}, err
+		}
+		if casillaEnRango(casilla, 19, 36) && (opcion == "19-36" || opcion == "36" || opcion == "alto" || opcion == "high") {
+			mult = 2
+		}
+	case "par":
+		if n, ok := numeroCasilla(casilla); ok && n != 0 && n%2 == 0 {
+			mult = 2
+		}
+	case "impar":
+		if n, ok := numeroCasilla(casilla); ok && n != 0 && n%2 == 1 {
+			mult = 2
 		}
 	default:
 		return Outcome{}, fmt.Errorf("tipo de apuesta invalido")

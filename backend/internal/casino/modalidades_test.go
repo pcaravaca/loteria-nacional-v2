@@ -36,6 +36,37 @@ func juegosConModalidades() []string {
 	return []string{"ruleta", "keno", "raspa", "baccarat", "alto", "hilo", "cascada"}
 }
 
+// TestRuletaAmericana comprueba que la modalidad americana tiene 38 casillas
+// y que el 00 paga igual que cualquier numero (x35 al pleno).
+func TestRuletaAmericana(t *testing.T) {
+	m, ok := ModalidadPorCodigo("ruleta", "americana")
+	if !ok || m.Codigo != "americana" {
+		t.Fatalf("americana no esta registrada: %+v", m)
+	}
+	r, ok := ruletaRuedas["americana"]
+	if !ok || len(r.Casillas) != 38 || r.Casillas[0] != "0" || r.Casillas[1] != "00" {
+		t.Fatalf("americana: esperaba 38 casillas con 0 y 00 primero, obtuve %v", r.Casillas)
+	}
+
+	pleno := Params{"modalidad": "americana", "tipo": "pleno", "numero": "00"}
+	o, err := jugarCon("ruleta", []int{1}, pleno)
+	if err != nil {
+		t.Fatalf("pleno 00: %v", err)
+	}
+	if o.Multiplicador != 35 {
+		t.Fatalf("pleno 00: multiplicador %d, esperaba 35", o.Multiplicador)
+	}
+
+	rojo := Params{"modalidad": "americana", "tipo": "color", "color": "rojo"}
+	o, err = jugarCon("ruleta", []int{2}, rojo)
+	if err != nil {
+		t.Fatalf("color rojo: %v", err)
+	}
+	if o.Multiplicador != 2 {
+		t.Fatalf("color rojo: multiplicador %d, esperaba 2", o.Multiplicador)
+	}
+}
+
 // TestModalidadesRegistradas verifica que cada juego tenga al menos dos
 // modalidades y que la primera sea la clasica.
 func TestModalidadesRegistradas(t *testing.T) {
@@ -125,6 +156,12 @@ func TestModalidadInvalida(t *testing.T) {
 // TestRuletaModalidades: la europea sigue de 37 casillas y la rapida es una
 // rueda corta con 0 y 00.
 func TestRuletaModalidades(t *testing.T) {
+	// La europea es la primera y la que se juega por defecto, igual que el
+	// frontend: si el cliente no manda "modalidad" sigue siendo la clasica.
+	if got := ModalidadPorDefecto("ruleta"); got != "europea" {
+		t.Errorf("europea: el por defecto es %q, queria %q", got, "europea")
+	}
+
 	// Europa: pleno al 5 paga x35 y el color sale segun la casilla.
 	out, err := jugarCon("ruleta", []int{5}, Params{"tipo": "pleno", "numero": 5})
 	if err != nil {
@@ -164,6 +201,74 @@ func TestRuletaModalidades(t *testing.T) {
 	// Un pleno fuera de la rueda corta se rechaza.
 	if _, err := jugarCon("ruleta", []int{1}, Params{"modalidad": "rapida", "tipo": "pleno", "numero": 17}); err == nil {
 		t.Error("la rapida no deberia aceptar un pleno fuera de sus casillas")
+	}
+
+	// Apuestas de fuera sobre la ruleta americana: docena, columna, bajo,
+	// alto, par e impar pagan x3 o x2 y el cero no entra en ninguno.
+	casos := []struct {
+		nombre string
+		draw   int
+		p      Params
+		querer int64
+	}{
+		{"docena 1ra", 5, Params{"modalidad": "americana", "tipo": "dozen", "numero": "1st 12"}, 3},
+		{"docena 2da", 18, Params{"modalidad": "americana", "tipo": "dozen", "numero": "2nd 12"}, 3},
+		{"docena 3ra", 30, Params{"modalidad": "americana", "tipo": "dozen", "numero": "3rd 12"}, 3},
+		{"columna 1", 5, Params{"modalidad": "americana", "tipo": "columna", "numero": "1st col"}, 3},
+		{"columna 2", 6, Params{"modalidad": "americana", "tipo": "columna", "numero": "2nd col"}, 3},
+		{"columna 3", 7, Params{"modalidad": "americana", "tipo": "columna", "numero": "3rd col"}, 3},
+		{"bajo", 19, Params{"modalidad": "americana", "tipo": "bajo", "numero": "1-18"}, 2},
+		{"alto", 20, Params{"modalidad": "americana", "tipo": "alto", "numero": "19-36"}, 2},
+		{"par", 7, Params{"modalidad": "americana", "tipo": "par"}, 2},
+		{"impar", 6, Params{"modalidad": "americana", "tipo": "impar"}, 2},
+		{"docena fuera", 14, Params{"modalidad": "americana", "tipo": "dozen", "numero": "1st 12"}, 0},
+		{"bajo fuera", 20, Params{"modalidad": "americana", "tipo": "bajo", "numero": "1-18"}, 0},
+		{"cero bajo", 1, Params{"modalidad": "americana", "tipo": "bajo", "numero": "1-18"}, 0},
+	}
+	for _, c := range casos {
+		out, err := jugarCon("ruleta", []int{c.draw}, c.p)
+		if err != nil {
+			t.Errorf("%s: %v", c.nombre, err)
+			continue
+		}
+		if out.Multiplicador != c.querer {
+			t.Errorf("%s: multiplicador %d, queria %d", c.nombre, out.Multiplicador, c.querer)
+		}
+	}
+}
+
+// TestRuletaApuestasFueraEuropea: las mismas apuestas de fuera que la
+// americana deben pagar igual sobre la rueda de 37 casillas, sin el 00.
+func TestRuletaApuestasFueraEuropea(t *testing.T) {
+	casos := []struct {
+		nombre string
+		draw   int
+		p      Params
+		querer int64
+	}{
+		{"docena 1ra", 5, Params{"modalidad": "europea", "tipo": "dozen", "numero": "1st 12"}, 3},
+		{"docena 2da", 18, Params{"modalidad": "europea", "tipo": "dozen", "numero": "2nd 12"}, 3},
+		{"docena 3ra", 30, Params{"modalidad": "europea", "tipo": "dozen", "numero": "3rd 12"}, 3},
+		{"columna 1", 7, Params{"modalidad": "europea", "tipo": "columna", "numero": "1st col"}, 3},
+		{"columna 2", 5, Params{"modalidad": "europea", "tipo": "columna", "numero": "2nd col"}, 3},
+		{"columna 3", 6, Params{"modalidad": "europea", "tipo": "columna", "numero": "3rd col"}, 3},
+		{"bajo", 18, Params{"modalidad": "europea", "tipo": "bajo", "numero": "1-18"}, 2},
+		{"alto", 19, Params{"modalidad": "europea", "tipo": "alto", "numero": "19-36"}, 2},
+		{"par", 6, Params{"modalidad": "europea", "tipo": "par"}, 2},
+		{"impar", 7, Params{"modalidad": "europea", "tipo": "impar"}, 2},
+		{"docena fuera", 14, Params{"modalidad": "europea", "tipo": "dozen", "numero": "1st 12"}, 0},
+		{"bajo fuera", 20, Params{"modalidad": "europea", "tipo": "bajo", "numero": "1-18"}, 0},
+		{"cero bajo", 0, Params{"modalidad": "europea", "tipo": "bajo", "numero": "1-18"}, 0},
+	}
+	for _, c := range casos {
+		out, err := jugarCon("ruleta", []int{c.draw}, c.p)
+		if err != nil {
+			t.Errorf("%s: %v", c.nombre, err)
+			continue
+		}
+		if out.Multiplicador != c.querer {
+			t.Errorf("%s: multiplicador %d, queria %d", c.nombre, out.Multiplicador, c.querer)
+		}
 	}
 }
 

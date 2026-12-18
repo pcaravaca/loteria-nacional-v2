@@ -10,11 +10,37 @@ export interface PagoModalidad {
   mult: string
 }
 
+// Apuestas de fuera de la rueda: el backend las calcula con los mismos rangos.
+export interface ApuestaConfig {
+  tipo: 'dozen' | 'columna' | 'bajo' | 'alto' | 'par' | 'impar'
+  etiqueta: string
+  mult: string
+  desde?: number
+  hasta?: number
+  columna?: 1 | 2 | 3
+  par?: boolean
+}
+
+const APOSTAS_TABLERO: ApuestaConfig[] = [
+  { tipo: 'dozen', etiqueta: '1st 12', mult: 'x3', desde: 1, hasta: 12 },
+  { tipo: 'dozen', etiqueta: '2nd 12', mult: 'x3', desde: 13, hasta: 24 },
+  { tipo: 'dozen', etiqueta: '3rd 12', mult: 'x3', desde: 25, hasta: 36 },
+  { tipo: 'columna', etiqueta: '1st col', mult: 'x3', columna: 1 },
+  { tipo: 'columna', etiqueta: '2nd col', mult: 'x3', columna: 2 },
+  { tipo: 'columna', etiqueta: '3rd col', mult: 'x3', columna: 3 },
+  { tipo: 'bajo', etiqueta: '1-18', mult: 'x2', desde: 1, hasta: 18 },
+  { tipo: 'alto', etiqueta: '19-36', mult: 'x2', desde: 19, hasta: 36 },
+  { tipo: 'par', etiqueta: 'EVEN', mult: 'x2', par: true },
+  { tipo: 'impar', etiqueta: 'ODD', mult: 'x2', par: false },
+]
+
 export interface ModalidadCfg {
   codigo: string
   nombre: string
   descripcion: string
   pagos: PagoModalidad[]
+  // Apuestas de fuera (dozen, columna, bajo/alto, par/impar).
+  apuestas?: ApuestaConfig[]
   // Ruleta
   casillas?: string[]
   rojos?: string[]
@@ -33,20 +59,36 @@ export interface ModalidadCfg {
 }
 
 const RULETA_EUROPEA = Array.from({ length: 37 }, (_, i) => String(i))
+const RULETA_AMERICANA = ['0', '00', ...Array.from({ length: 36 }, (_, i) => String(i + 1))]
 const RULETA_RAPIDA = ['0', '00', '1', '2', '3', '4', '5', '6', '7', '8']
 
 export const MODALIDADES: Record<string, ModalidadCfg[]> = {
   ruleta: [
+    // Orden: la primera es la modalidad por defecto y debe coincidir con
+    // ModalidadesPorJuego["ruleta"] en el backend (europea).
     {
       codigo: 'europea',
       nombre: 'Ruleta Europea',
-      descripcion: 'Rueda de 37 casillas (del 0 al 36): pleno x35 y color x2.',
+      descripcion: 'Rueda de 37 casillas (del 0 al 36): pleno x35, color x2 y apuestas de fuera.',
       pagos: [
         { etiqueta: 'Pleno', mult: 'x35' },
         { etiqueta: 'Color', mult: 'x2' },
       ],
       casillas: RULETA_EUROPEA,
       rojos: ['1', '3', '5', '7', '9', '12', '14', '16', '18', '19', '21', '23', '25', '27', '30', '32', '34', '36'],
+      apuestas: APOSTAS_TABLERO,
+    },
+    {
+      codigo: 'americana',
+      nombre: 'Ruleta Americana',
+      descripcion: 'Rueda de 38 casillas (0, 00 y del 1 al 36): pleno x35, color x2 y apuestas de fuera.',
+      pagos: [
+        { etiqueta: 'Pleno', mult: 'x35' },
+        { etiqueta: 'Color', mult: 'x2' },
+      ],
+      casillas: RULETA_AMERICANA,
+      rojos: ['1', '3', '5', '7', '9', '12', '14', '16', '18', '19', '21', '23', '25', '27', '30', '32', '34', '36'],
+      apuestas: APOSTAS_TABLERO,
     },
     {
       codigo: 'rapida',

@@ -37,6 +37,12 @@ var modalidadesPorJuego = map[string][]Modalidad{
 			Pagos:       []PagoModalidad{{Etiqueta: "Pleno", Mult: "x35"}, {Etiqueta: "Color", Mult: "x2"}},
 		},
 		{
+			Codigo:      "americana",
+			Nombre:      "Ruleta Americana",
+			Descripcion: "Rueda de 38 casillas (0, 00 y del 1 al 36): pleno x35 y color x2.",
+			Pagos:       []PagoModalidad{{Etiqueta: "Pleno", Mult: "x35"}, {Etiqueta: "Color", Mult: "x2"}},
+		},
+		{
 			Codigo:      "rapida",
 			Nombre:      "Ruleta Rapida",
 			Descripcion: "Rueda corta de 10 casillas (0, 00 y del 1 al 8): pleno x8 y color x2. Gira mas seguido y paga menos por acierto.",

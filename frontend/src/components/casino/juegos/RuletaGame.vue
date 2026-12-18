@@ -15,34 +15,74 @@ const JUEGO = 'ruleta'
 const modalidades = modalidadesDe(JUEGO)
 const modalidad = modalidadCompartida(JUEGO)
 const rueda = computed(() => modalidadPorCodigo(JUEGO, modalidad.value))
-// Casillas por las que se apuesta: la europea son los numeros del 0 al 36 y la
-// rapida una rueda corta con 0 y 00.
+// Casillas por las que se apuesta: europea y americana, 0 al 36 (la
+// americana añade el 00); la rapida una rueda corta con 0 y 00.
 const casillas = computed(() => rueda.value.casillas ?? [])
+const esAmericana = computed(() => rueda.value.codigo === 'americana')
+const esTablero = computed(() => rueda.value.codigo !== 'rapida')
 // Orden de la rueda europea (el 0 seguido del 32), que es solo visual.
 const ORDEN_EUROPEA = ['0', '32', '15', '19', '4', '21', '2', '25', '17', '34', '6', '27', '13', '36', '11', '30', '8', '23', '10', '5', '24', '16', '33', '1', '20', '14', '31', '9', '22', '18', '29', '7', '28', '12', '35', '3', '26']
+// Orden de la americana: el 0 y el 00 al inicio y despues 1 al 36.
+const ORDEN_AMERICANA = ['0', '00', ...Array.from({ length: 36 }, (_, i) => String(i + 1))]
 // Lo que se dibuja: la rueda corta se muestra en el orden de sus casillas.
-const orden = computed(() => (rueda.value.codigo === 'rapida' ? casillas.value : ORDEN_EUROPEA))
+const orden = computed(() => (rueda.value.codigo === 'rapida' ? casillas.value : esAmericana.value ? ORDEN_AMERICANA : ORDEN_EUROPEA))
 const paso = computed(() => (Math.PI * 2) / Math.max(1, orden.value.length))
 
 const canvas = ref<HTMLCanvasElement | null>(null)
-const tipo = ref<'pleno' | 'color'>('pleno')
-const numero = ref(17)
+type ApuestaFuera = 'dozen' | 'columna' | 'bajo' | 'alto' | 'par' | 'impar'
+type TipoApuesta = 'pleno' | 'color' | ApuestaFuera
+const tipo = ref<TipoApuesta>('pleno')
+const apuesta = ref<string>('')
+const numero = ref<string>('')
 const color = ref<'rojo' | 'negro'>('rojo')
 const rotacion = ref(0)
 const girando = ref(false)
 let animacion = 0
+
+const opciones = computed(() => {
+  const r = rueda.value
+  return [
+    { tipo: 'pleno' as TipoApuesta, etiqueta: 'Pleno', mult: r.pagos[0]?.mult ?? 'x35' },
+    { tipo: 'color' as TipoApuesta, etiqueta: 'Color', mult: r.pagos[1]?.mult ?? 'x2' },
+    ...(r.apuestas ?? []).map((a) => ({ tipo: a.tipo as ApuestaFuera, etiqueta: a.etiqueta, mult: a.mult })),
+  ]
+})
+const apuestaActual = computed(() => opciones.value.find((o) => o.tipo === tipo.value && o.etiqueta === apuesta.value) ?? opciones.value[0])
+const esFuera = computed(() => tipo.value === 'dozen' || tipo.value === 'columna' || tipo.value === 'bajo' || tipo.value === 'alto' || tipo.value === 'par' || tipo.value === 'impar')
+apuesta.value = ''
 
 function colorDe(casilla: string): string {
   const c = colorDeCasilla(rueda.value, casilla)
   return c === 'rojo' ? '#b3242f' : c === 'verde' ? '#10b981' : '#14181f'
 }
 
+function columnaCasilla(n: number): 1 | 2 | 3 {
+  return (((n - 1) % 3) + 1) as 1 | 2 | 3
+}
+
+function apuestaAcepta(a: { desde?: number; hasta?: number; columna?: 1 | 2 | 3; par?: boolean }, c: string): boolean {
+  // El 0 y el 00 no pertenecen a docenas, columnas, bajo/alto, par/impar.
+  if (c === '0' || c === '00') return false
+  if (a.desde !== undefined && a.hasta !== undefined) {
+    const n = Number(c)
+    return Number.isFinite(n) && n >= a.desde && n <= a.hasta
+  }
+  if (a.columna !== undefined) return columnaCasilla(Number(c)) === a.columna
+  if (a.par !== undefined) return (Number(c) % 2 === 0) === a.par
+  return false
+}
+
 // Al cambiar de modalidad la rueda se puede achicar: el pleno elegido tiene que
-// seguir siendo un indice valido.
+// seguir existiendo en la rueda nueva.
 watch(casillas, (cs) => {
   if (!cs.length) return
-  if (numero.value > cs.length - 1) numero.value = cs.length - 1
-  if (numero.value < 0) numero.value = 0
+  if (!cs.includes(numero.value)) numero.value = ''
+  apuesta.value = ''
+})
+watch(modalidad, () => {
+  tipo.value = 'pleno'
+  apuesta.value = ''
+  numero.value = ''
 })
 
 function aclarar(hex: string, t: number): string {
@@ -281,13 +321,75 @@ watch([orden, rotacion], dibujar)
 onMounted(() => dibujar())
 
 function elegirModalidad(codigo: string) {
+  const cfg = modalidadPorCodigo(JUEGO, codigo)
   modalidad.value = codigo
+  tipo.value = 'pleno'
+  apuesta.value = ''
+  numero.value = cfg.casillas?.[0] ?? '0'
   reproducir('tecla')
 }
 
+function elegirApuesta(o: { tipo: TipoApuesta; etiqueta: string }) {
+  if (o.tipo === 'pleno') {
+    tipo.value = 'pleno'
+    apuesta.value = ''
+    numero.value = ''
+  } else if (o.tipo === 'color') {
+    tipo.value = 'color'
+    apuesta.value = ''
+  } else {
+    tipo.value = o.tipo
+    apuesta.value = o.etiqueta
+  }
+  reproducir('tecla')
+}
+
+function elegirCasilla(c: string) {
+  // Si se estaba en una apuesta de fuera, tocar un número pasa a pleno.
+  if (esFuera.value) {
+    tipo.value = 'pleno'
+    apuesta.value = ''
+  }
+  if (tipo.value === 'color') {
+    const col = colorDeCasilla(rueda.value, c)
+    if (col === 'verde') return
+    color.value = col
+  } else {
+    numero.value = c
+  }
+  reproducir('tecla')
+}
+
+function casillaClase(c: string) {
+  if (!casillas.value.includes(c)) return {}
+  const col = colorDeCasilla(rueda.value, c)
+  let activa = false
+  if (tipo.value === 'pleno') activa = numero.value === c
+  else if (tipo.value === 'color') activa = col !== 'verde' && color.value === col
+  else activa = apuestaAcepta(apuestaActual.value as any, c)
+  return {
+    rojo: col === 'rojo',
+    negro: col === 'negro',
+    verde: col === 'verde',
+    activa,
+  }
+}
+
 function jugar() {
-  if (tipo.value === 'pleno') emit('jugar', { tipo: 'pleno', numero: numero.value, modalidad: modalidad.value })
-  else emit('jugar', { tipo: 'color', color: color.value, modalidad: modalidad.value })
+  if (tipo.value === 'pleno') {
+    if (!numero.value) return
+    // El backend espera el indice de la casilla en la rueda (0 -> "0", 1 -> "00"
+    // en la rapida), no la etiqueta. La etiqueta solo se usa para mostrar y
+    // para marcar la seleccion.
+    const indice = (rueda.value?.casillas ?? []).indexOf(numero.value)
+    if (indice < 0) return
+    emit('jugar', { tipo: 'pleno', numero: indice, modalidad: modalidad.value })
+  } else if (tipo.value === 'color') {
+    emit('jugar', { tipo: 'color', color: color.value, modalidad: modalidad.value })
+  } else {
+    // Apuestas de fuera: el backend valida la etiqueta y el rango de casillas.
+    emit('jugar', { tipo: tipo.value, numero: apuesta.value, modalidad: modalidad.value })
+  }
 }
 </script>
 
@@ -323,25 +425,90 @@ function jugar() {
     <p class="regla">{{ rueda.descripcion }}</p>
 
     <div class="modo">
-      <button class="chip" :class="{ activa: tipo === 'pleno' }" @click="tipo = 'pleno'; reproducir('tecla')">Pleno {{ rueda.pagos[0].mult }}</button>
-      <button class="chip" :class="{ activa: tipo === 'color' }" @click="tipo = 'color'; reproducir('tecla')">Color {{ rueda.pagos[1].mult }}</button>
+      <button
+        v-for="o in opciones"
+        :key="o.tipo + ':' + o.etiqueta"
+        class="chip"
+        :class="{ activa: tipo === o.tipo && (o.tipo === 'pleno' || o.tipo === 'color' || apuesta === o.etiqueta) }"
+        @click="elegirApuesta(o)"
+      >{{ o.etiqueta }} {{ o.mult }}</button>
     </div>
 
-    <div v-if="tipo === 'pleno'" class="selector">
-      <button class="step" @click="numero = (numero + casillas.length - 1) % casillas.length; reproducir('tecla')">−</button>
-      <div class="valor">{{ casillas[numero] }}</div>
-      <button class="step" @click="numero = (numero + 1) % casillas.length; reproducir('tecla')">+</button>
-    </div>
-    <div v-else class="selector">
-      <button class="color-btn rojo" :class="{ activa: color === 'rojo' }" @click="color = 'rojo'; reproducir('tecla')">Rojo</button>
-      <button class="color-btn negro" :class="{ activa: color === 'negro' }" @click="color = 'negro'; reproducir('tecla')">Negro</button>
+    <div class="selector">
+      <p class="etiqueta">
+        {{ tipo === 'pleno' ? 'Elige el número' : tipo === 'color' ? 'Elige el color' : 'Apuesta de fuera (toca un número para cambiar a pleno)' }}
+      </p>
+      <div
+        class="rejilla"
+        :class="{ tablero: esTablero, rapida: !esTablero, americana: esAmericana }"
+      >
+        <template v-if="esAmericana">
+          <button
+            class="casilla"
+            :class="casillaClase('0')"
+            type="button"
+            :disabled="tipo === 'color'"
+            @click="elegirCasilla('0')"
+          >0</button>
+          <button
+            class="casilla"
+            :class="casillaClase('00')"
+            type="button"
+            :disabled="tipo === 'color'"
+            @click="elegirCasilla('00')"
+          >00</button>
+          <button
+            v-for="n in 36"
+            :key="n"
+            class="casilla"
+            :class="casillaClase(String(n))"
+            :disabled="tipo === 'color' && colorDeCasilla(rueda, String(n)) === 'verde'"
+            type="button"
+            @click="elegirCasilla(String(n))"
+          >{{ n }}</button>
+        </template>
+        <template v-else-if="esTablero">
+          <button
+            class="casilla"
+            :class="casillaClase('0')"
+            type="button"
+            :disabled="tipo === 'color'"
+            @click="elegirCasilla('0')"
+          >0</button>
+          <button
+            v-for="n in 36"
+            :key="n"
+            class="casilla"
+            :class="casillaClase(String(n))"
+            :disabled="tipo === 'color' && colorDeCasilla(rueda, String(n)) === 'verde'"
+            type="button"
+            @click="elegirCasilla(String(n))"
+          >{{ n }}</button>
+        </template>
+        <template v-else>
+          <button
+            v-for="c in casillas"
+            :key="c"
+            class="casilla"
+            :class="casillaClase(c)"
+            :disabled="tipo === 'color' && colorDeCasilla(rueda, c) === 'verde'"
+            type="button"
+            @click="elegirCasilla(c)"
+          >{{ c }}</button>
+        </template>
+      </div>
     </div>
 
     <div class="paytable">
       <span v-for="p in rueda.pagos" :key="p.etiqueta">{{ p.etiqueta }} {{ p.mult }}</span>
+      <span v-for="a in rueda.apuestas ?? []" :key="a.etiqueta">{{ a.etiqueta }} {{ a.mult }}</span>
     </div>
 
-    <button class="btn btn-primary btn-block" :disabled="cargando || girando" @click="jugar">
+    <button
+      class="btn btn-primary btn-block"
+      :disabled="cargando || girando || (tipo === 'pleno' && !numero)"
+      @click="jugar"
+    >
       {{ cargando || girando ? 'Girando…' : 'Girar la ruleta' }}
     </button>
   </div>
@@ -366,12 +533,48 @@ function jugar() {
 .modo { display: flex; gap: 8px; }
 .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border-soft); background: var(--surface); color: var(--muted); cursor: pointer; font-size: 12px; }
 .chip.activa { border-color: var(--prim); color: var(--prim-2); background: var(--prim-dim); }
-.selector { display: flex; gap: 10px; align-items: center; }
-.step { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 18px; cursor: pointer; }
-.valor { min-width: 54px; height: 38px; display: grid; place-items: center; border-radius: 10px; background: #05080c; border: 1px solid var(--border); font-weight: 800; font-size: 18px; }
-.color-btn { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--border); color: #fff; font-weight: 700; cursor: pointer; opacity: .6; }
-.color-btn.rojo { background: #b3242f; }
-.color-btn.negro { background: #14181f; }
-.color-btn.activa { opacity: 1; border-color: var(--gold); }
+.selector { display: flex; flex-direction: column; gap: 8px; align-items: center; width: 100%; }
+.etiqueta { margin: 0; font-size: 11px; color: var(--faint); text-align: center; }
+.rejilla { width: min(380px, 92vw); display: grid; gap: 3px; }
+/* Tablero clasico: el 0 en una columna propia que recorre las 12 filas y
+   los numeros 1-36 en tres columnas. En rapida, dos columnas y diez casillas. */
+.rejilla.tablero { grid-template-columns: minmax(36px, auto) repeat(3, minmax(0, 1fr)); grid-auto-rows: 34px; }
+/* Americana: dos casillas verdes (0 y 00) en la primera columna. */
+.rejilla.tablero.americana { grid-template-columns: minmax(36px, auto) repeat(3, minmax(0, 1fr)); }
+.rejilla.tablero.americana > .casilla:first-child,
+.rejilla.tablero.americana > .casilla:nth-child(2) {
+  grid-column: 1;
+  grid-row: span 6;
+  min-width: 36px;
+}
+.rejilla.rapida { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 44px; }
+.rejilla.rapida > .casilla { aspect-ratio: auto; height: 44px; min-height: 0; }
+.rejilla.tablero > .casilla {
+  aspect-ratio: auto;
+}
+.rejilla.tablero > .casilla:first-child {
+  grid-row: span 12;
+  min-width: 36px;
+}
+.casilla {
+  aspect-ratio: 1 / 1;
+  min-height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+  background: #0b0f16;
+  color: var(--text);
+  font-size: clamp(8px, 2.8vw, 11px);
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+.casilla.rojo { background: #b3242f; border-color: #d94b55; color: #fff; }
+.casilla.negro { background: #14181f; border-color: #2b3240; color: #fff; }
+.casilla.verde { background: #10b981; border-color: #34d399; color: #04120c; }
+.casilla.activa { outline: 2px solid var(--gold); outline-offset: -1px; box-shadow: 0 0 10px rgba(244,226,160,.25); }
+.casilla:disabled { opacity: .35; cursor: not-allowed; }
 .paytable { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--faint); }
 </style>
