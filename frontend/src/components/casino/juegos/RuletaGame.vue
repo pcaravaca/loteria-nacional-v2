@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { colones } from '@/utils/formato'
 import { reproducir } from '@/utils/sfx'
 import { colorDeCasilla, modalidadCompartida, modalidadPorCodigo, modalidadesDe } from './modalidades'
@@ -37,7 +37,10 @@ const numero = ref<string>('')
 const color = ref<'rojo' | 'negro'>('rojo')
 const rotacion = ref(0)
 const girando = ref(false)
+const resultadoMostrado = ref<any>(null)
+const premioMostrado = ref(0)
 let animacion = 0
+let tmoGiro: number | null = null
 
 const opciones = computed(() => {
   const r = rueda.value
@@ -276,7 +279,9 @@ function anguloFinal(casilla: string): number {
   return rotacion.value + (dosPI - resto) + vueltas * dosPI
 }
 
-function animar(hasta: number) {
+function animar(hasta: number, onDone?: () => void) {
+  if (animacion) window.cancelAnimationFrame(animacion)
+  if (tmoGiro) window.clearTimeout(tmoGiro)
   const desde = rotacion.value
   const inicio = performance.now()
   const duracion = 3400
@@ -284,11 +289,12 @@ function animar(hasta: number) {
 
   // Seguridad: si requestAnimationFrame se pausa (pestania en segundo plano),
   // la ruleta se queda girando. Se garantiza el estado final.
-  const seguro = window.setTimeout(() => {
+  tmoGiro = window.setTimeout(() => {
     window.cancelAnimationFrame(animacion)
     rotacion.value = hasta
     dibujar()
     girando.value = false
+    onDone?.()
   }, duracion + 300)
 
   const pasoAnim = (ahora: number) => {
@@ -299,8 +305,10 @@ function animar(hasta: number) {
     if (t < 1) {
       animacion = requestAnimationFrame(pasoAnim)
     } else {
-      window.clearTimeout(seguro)
+      if (tmoGiro) window.clearTimeout(tmoGiro)
+      tmoGiro = null
       girando.value = false
+      onDone?.()
     }
   }
   animacion = requestAnimationFrame(pasoAnim)
@@ -309,12 +317,45 @@ function animar(hasta: number) {
 watch(
   () => props.resultado,
   async (r) => {
-    if (!r) return
+    if (!r) {
+      // Sin resultado no hay panel: evita que una ronda antigua sobreviva.
+      resultadoMostrado.value = null
+      premioMostrado.value = 0
+      return
+    }
+    // El resultado no se pinta hasta que la rueda termina el giro: así el
+    // jugador nunca ve "5 rojo" mientras la ruleta todavía gira.
+    resultadoMostrado.value = null
+    premioMostrado.value = 0
     await nextTick()
     reproducir('giro')
-    animar(anguloFinal(String(r.casilla ?? r.numero)))
+    animar(anguloFinal(String(r.casilla ?? r.numero)), () => {
+      resultadoMostrado.value = r
+      premioMostrado.value = props.premio ?? 0
+    })
   },
 )
+
+watch(
+  () => props.premio,
+  (p) => {
+    if (resultadoMostrado.value) premioMostrado.value = p ?? 0
+  },
+)
+
+// Al empezar una nueva jugada se limpia el resultado anterior antes de que
+// llegue la respuesta: no se deja una ronda vieja visible mientras gira la rueda.
+watch(() => props.cargando, (cargando) => {
+  if (cargando) {
+    resultadoMostrado.value = null
+    premioMostrado.value = 0
+  }
+})
+
+onUnmounted(() => {
+  if (animacion) window.cancelAnimationFrame(animacion)
+  if (tmoGiro) window.clearTimeout(tmoGiro)
+})
 
 // La rueda se redibuja al cambiar de modalidad y en cada apertura.
 watch([orden, rotacion], dibujar)
@@ -383,11 +424,19 @@ function jugar() {
     // para marcar la seleccion.
     const indice = (rueda.value?.casillas ?? []).indexOf(numero.value)
     if (indice < 0) return
+    // Sin resultado previo: la rueda no arranca con un "acierto" de la ronda
+    // anterior colgando encima.
+    resultadoMostrado.value = null
+    premioMostrado.value = 0
     emit('jugar', { tipo: 'pleno', numero: indice, modalidad: modalidad.value })
   } else if (tipo.value === 'color') {
+    resultadoMostrado.value = null
+    premioMostrado.value = 0
     emit('jugar', { tipo: 'color', color: color.value, modalidad: modalidad.value })
   } else {
     // Apuestas de fuera: el backend valida la etiqueta y el rango de casillas.
+    resultadoMostrado.value = null
+    premioMostrado.value = 0
     emit('jugar', { tipo: tipo.value, numero: apuesta.value, modalidad: modalidad.value })
   }
 }
@@ -395,43 +444,54 @@ function jugar() {
 
 <template>
   <div class="ruleta">
-    <div class="lienzo">
-      <canvas ref="canvas" width="260" height="260" />
-      <div v-if="resultado" class="resultado" :class="{ gana: premio > 0 }">
-        <span
-          class="n"
-          :class="{ 'resalta-ganador': premio > 0 }"
-          :style="{ background: resultado.color === 'verde' ? '#10b981' : resultado.color === 'rojo' ? '#b3242f' : '#14181f' }"
+    <div class="cabecera">
+      <div class="modalidades">
+        <button
+          v-for="m in modalidades"
+          :key="m.codigo"
+          class="chip"
+          :class="{ activa: modalidad === m.codigo }"
+          @click="elegirModalidad(m.codigo)"
         >
-          {{ resultado.casilla ?? resultado.numero }}
-        </span>
-        <span class="c">{{ resultado.color }}</span>
-        <strong v-if="premio > 0">{{ colones(premio) }}</strong>
-        <span v-else class="neutro">Sin acierto</span>
+          {{ m.nombre }}
+        </button>
       </div>
+      <p class="regla">{{ rueda.descripcion }}</p>
     </div>
 
-    <div class="modalidades">
-      <button
-        v-for="m in modalidades"
-        :key="m.codigo"
-        class="chip"
-        :class="{ activa: modalidad === m.codigo }"
-        @click="elegirModalidad(m.codigo)"
-      >
-        {{ m.nombre }}
-      </button>
-    </div>
-    <p class="regla">{{ rueda.descripcion }}</p>
+    <div class="ruleta-cuerpo">
+      <div class="pilar-izq">
+        <div class="lienzo">
+          <canvas ref="canvas" width="260" height="260" />
+        </div>
+        <div class="pila-resultado">
+          <div v-if="resultadoMostrado && !girando" class="resultado" :class="{ gana: premioMostrado > 0 }" role="status" aria-live="polite">
+            <span
+              class="n"
+              :class="{ 'resalta-ganador': premioMostrado > 0 }"
+              :style="{ background: resultadoMostrado.color === 'verde' ? '#10b981' : resultadoMostrado.color === 'rojo' ? '#b3242f' : '#14181f' }"
+            >
+              {{ resultadoMostrado.casilla ?? resultadoMostrado.numero }}
+            </span>
+            <span class="c">{{ resultadoMostrado.color }}</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <strong v-if="premioMostrado > 0">{{ colones(premioMostrado) }}</strong>
+            <span v-else class="neutro">Sin acierto</span>
+          </div>
+        </div>
+      </div>
 
-    <div class="modo">
-      <button
-        v-for="o in opciones"
-        :key="o.tipo + ':' + o.etiqueta"
-        class="chip"
-        :class="{ activa: tipo === o.tipo && (o.tipo === 'pleno' || o.tipo === 'color' || apuesta === o.etiqueta) }"
-        @click="elegirApuesta(o)"
-      >{{ o.etiqueta }} {{ o.mult }}</button>
+      <div class="panel-der">
+        <div class="modo">
+          <button
+            v-for="o in opciones"
+            :key="o.tipo + ':' + o.etiqueta"
+            class="chip"
+            :class="{ activa: tipo === o.tipo && (o.tipo === 'pleno' || o.tipo === 'color' || apuesta === o.etiqueta) }"
+            @click="elegirApuesta(o)"
+          >{{ o.etiqueta }} {{ o.mult }}</button>
+        </div>
+      </div>
     </div>
 
     <div class="selector">
@@ -499,65 +559,139 @@ function jugar() {
       </div>
     </div>
 
-    <div class="paytable">
-      <span v-for="p in rueda.pagos" :key="p.etiqueta">{{ p.etiqueta }} {{ p.mult }}</span>
-      <span v-for="a in rueda.apuestas ?? []" :key="a.etiqueta">{{ a.etiqueta }} {{ a.mult }}</span>
+    <div class="pie">
+      <div class="paytable">
+        <span v-for="p in rueda.pagos" :key="p.etiqueta">{{ p.etiqueta }} {{ p.mult }}</span>
+        <span v-for="a in rueda.apuestas ?? []" :key="a.etiqueta">{{ a.etiqueta }} {{ a.mult }}</span>
+      </div>
+      <button
+        class="btn btn-primary btn-block"
+        :disabled="cargando || girando || (tipo === 'pleno' && !numero)"
+        @click="jugar"
+      >
+        {{ cargando || girando ? 'Girando…' : 'Girar la ruleta' }}
+      </button>
     </div>
-
-    <button
-      class="btn btn-primary btn-block"
-      :disabled="cargando || girando || (tipo === 'pleno' && !numero)"
-      @click="jugar"
-    >
-      {{ cargando || girando ? 'Girando…' : 'Girar la ruleta' }}
-    </button>
   </div>
 </template>
 
 <style scoped>
-.ruleta { display: flex; flex-direction: column; gap: 12px; align-items: center; }
-.lienzo { position: relative; width: min(260px, 74vw); aspect-ratio: 1 / 1; margin: 0 auto; }
-.lienzo canvas { display: block; width: 100%; height: 100%; }
-.resultado {
-  position: absolute; inset: auto 0 -8px 0; display: flex; align-items: center; justify-content: center;
-  gap: 8px; font-size: 13px; color: var(--muted);
+.ruleta {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
 }
-.resultado .n {
-  min-width: 30px; height: 30px; padding: 0 6px; border-radius: 8px; display: grid; place-items: center;
-  color: #fff; font-weight: 800;
+
+.cabecera {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
 }
-.resultado strong { color: var(--gold); font-size: 16px; }
-.resultado.gana { color: var(--prim-2); }
+
 .modalidades { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .regla { margin: 0; font-size: 12px; color: var(--faint); text-align: center; line-height: 1.35; }
-.modo { display: flex; gap: 8px; }
+
+.ruleta-cuerpo {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(240px, 0.9fr) minmax(0, 1.1fr);
+  gap: 16px;
+  align-items: center;
+}
+
+.pilar-izq { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+.lienzo { width: min(300px, 100%); aspect-ratio: 1 / 1; margin: 0 auto; }
+.lienzo canvas { display: block; width: 100%; height: 100%; }
+
+/* Reserva la altura del resultado: no mueve el tablero al aparecer. */
+.pila-resultado { width: 100%; display: flex; justify-content: center; min-height: 44px; }
+
+.resultado {
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  animation: resultado-entrar .18s ease-out;
+}
+@keyframes resultado-entrar {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .resultado { animation: none; }
+}
+.resultado .n {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 800;
+}
+.resultado .c { color: var(--text); text-transform: capitalize; }
+.resultado .sep { color: var(--faint); }
+.resultado strong { color: var(--gold); font-size: 16px; }
+.resultado.gana { color: var(--prim-2); border-color: rgba(52, 211, 153, .4); }
+.resultado .neutro { color: var(--muted); }
+
+.panel-der { min-width: 0; }
+.modo { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border-soft); background: var(--surface); color: var(--muted); cursor: pointer; font-size: 12px; }
 .chip.activa { border-color: var(--prim); color: var(--prim-2); background: var(--prim-dim); }
+
 .selector { display: flex; flex-direction: column; gap: 8px; align-items: center; width: 100%; }
 .etiqueta { margin: 0; font-size: 11px; color: var(--faint); text-align: center; }
-.rejilla { width: min(380px, 92vw); display: grid; gap: 3px; }
+.rejilla { width: min(420px, 92vw); display: grid; gap: 3px; }
+
 /* Tablero clasico: el 0 en una columna propia que recorre las 12 filas y
-   los numeros 1-36 en tres columnas. En rapida, dos columnas y diez casillas. */
-.rejilla.tablero { grid-template-columns: minmax(36px, auto) repeat(3, minmax(0, 1fr)); grid-auto-rows: 34px; }
+   los numeros 1-36 en tres columnas. En rapida, cinco columnas y diez
+   casillas (dos filas). */
+.rejilla.tablero,
+.rejilla.americana {
+  grid-template-columns: minmax(36px, auto) repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 34px;
+}
 /* Americana: dos casillas verdes (0 y 00) en la primera columna. */
-.rejilla.tablero.americana { grid-template-columns: minmax(36px, auto) repeat(3, minmax(0, 1fr)); }
-.rejilla.tablero.americana > .casilla:first-child,
-.rejilla.tablero.americana > .casilla:nth-child(2) {
+.rejilla.americana > .casilla:first-child,
+.rejilla.americana > .casilla:nth-child(2) {
   grid-column: 1;
   grid-row: span 6;
   min-width: 36px;
 }
-.rejilla.rapida { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 44px; }
-.rejilla.rapida > .casilla { aspect-ratio: auto; height: 44px; min-height: 0; }
-.rejilla.tablero > .casilla {
+.rejilla.rapida {
+  width: min(560px, 100%);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: clamp(40px, 5vw, 56px);
+}
+.rejilla.rapida > .casilla {
   aspect-ratio: auto;
+  min-height: 0;
+}
+.rejilla.tablero > .casilla,
+.rejilla.americana > .casilla {
+  aspect-ratio: auto;
+  min-height: 0;
 }
 .rejilla.tablero > .casilla:first-child {
   grid-row: span 12;
   min-width: 36px;
 }
+
 .casilla {
-  aspect-ratio: 1 / 1;
   min-height: 22px;
   display: grid;
   place-items: center;
@@ -574,7 +708,28 @@ function jugar() {
 .casilla.rojo { background: #b3242f; border-color: #d94b55; color: #fff; }
 .casilla.negro { background: #14181f; border-color: #2b3240; color: #fff; }
 .casilla.verde { background: #10b981; border-color: #34d399; color: #04120c; }
-.casilla.activa { outline: 2px solid var(--gold); outline-offset: -1px; box-shadow: 0 0 10px rgba(244,226,160,.25); }
+.casilla.activa { outline: 2px solid var(--gold); outline-offset: -1px; box-shadow: 0 0 10px rgba(244, 226, 160, .25); }
 .casilla:disabled { opacity: .35; cursor: not-allowed; }
+
+.pie {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
 .paytable { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--faint); }
+.pie .btn { width: min(420px, 100%); }
+
+@media (max-width: 720px) {
+  .ruleta-cuerpo { grid-template-columns: 1fr; }
+  .pilar-izq { order: -1; }
+  .lienzo { width: min(260px, 70vw); }
+  .rejilla.tablero,
+  .rejilla.americana {
+    grid-template-columns: minmax(32px, auto) repeat(3, minmax(0, 1fr));
+    grid-auto-rows: clamp(30px, 5vw, 38px);
+  }
+  .rejilla.rapida { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
 </style>
