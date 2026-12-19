@@ -1125,6 +1125,8 @@ func Jugar(codigo string, monto int64, draws []int, p Params) (Outcome, error) {
 		return jugarBaccarat(monto, draws, p)
 	case "pinball-neon", "pinball-clasico", "plinko-premium":
 		return jugarPinball(codigo, monto, draws, p)
+	case "mina-de-oro":
+		return minaJugar(codigo, monto, draws, p)
 	}
 	// Catalogo AST Casino: maquinas tragamonedas y mesas de video poker.
 	if _, ok := BuscarSlot(codigo); ok {
@@ -1291,6 +1293,9 @@ func Draws(codigo string) int {
 		return 6
 	case "pinball-neon", "pinball-clasico", "plinko-premium":
 		return pinballDraws(codigo)
+	case "mina-de-oro":
+		// 6 filas maximo x (3 minas + 1 columnas del camino).
+		return minaMaxFilas * (minaPorFila + 1)
 	}
 	// Catalogo AST: cada rodillo y fila de la ventana consume un draw.
 	if s, ok := BuscarSlot(codigo); ok {

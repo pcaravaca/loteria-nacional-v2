@@ -1,47 +1,29 @@
 package casino
 
 import (
-	"encoding/json"
-	"os"
-	"reflect"
 	"testing"
 )
 
 // Prueba cruzada del motor gemelo: las trazas y sus resultados los genera el
 // motor TypeScript (pinballFisica.ts) con gen_trazas.mjs, y acá el motor Go
-// tiene que reproducir el mismo puntaje. Si este test falla, los dos motores
-// divergen y la verificación del servidor no sirve.
-
-type trazaFixture struct {
-	Nombre   string          `json:"nombre"`
-	Eventos  []EventoPinball `json:"eventos"`
-	Esperado struct {
-		Puntaje      int   `json:"puntaje"`
-		PorBola      []int `json:"porBola"`
-		Frames       int   `json:"frames"`
-		Lanzamientos int   `json:"lanzamientos"`
-	} `json:"esperado"`
-}
+// tiene que reproducir el mismo puntaje, numero de bolas y frames. Si este test
+// falla, los dos motores divergen y la verificacion del servidor no sirve.
+// La fixture canonica es testdata/pinball_trazas.json.gz (200 partidas); el
+// JSON plano legacy no se conserva porque el generador no exporta porBola.
 
 func TestMotorGemelo(t *testing.T) {
-	raw, err := os.ReadFile("testdata/pinball_trazas.json")
-	if err != nil {
-		t.Fatalf("fixture: %v", err)
-	}
-	var casos []trazaFixture
-	if err := json.Unmarshal(raw, &casos); err != nil {
-		t.Fatalf("json: %v", err)
-	}
-	if len(casos) == 0 {
-		t.Fatal("fixture vacía")
-	}
+	casos := leerTrazasTS(t)
 	fallan := 0
 	for _, c := range casos {
-		got := SimularPinball(c.Eventos)
-		if got.Puntaje != c.Esperado.Puntaje || !reflect.DeepEqual(got.PorBola, c.Esperado.PorBola) ||
-			got.Frames != c.Esperado.Frames || got.Lanzamientos != c.Esperado.Lanzamientos {
+		evs := make([]EventoPinball, len(c.Eventos))
+		for i, e := range c.Eventos {
+			evs[i] = EventoPinball{F: e.F, K: e.K, V: e.V}
+		}
+		got := SimularPinball(evs)
+		if got.Puntaje != c.PuntajeTS || got.Lanzamientos != c.Bolas || got.Frames != c.Frames {
 			fallan++
-			t.Errorf("%s: TS=%+v GO=%+v", c.Nombre, c.Esperado, got)
+			t.Errorf("caso %d: TS=%d pts/%d bolas/%d frames, GO=%d pts/%d bolas/%d frames",
+				c.N, c.PuntajeTS, c.Bolas, c.Frames, got.Puntaje, got.Lanzamientos, got.Frames)
 		}
 	}
 	t.Logf("casos reproducidos idéntico: %d/%d", len(casos)-fallan, len(casos))
